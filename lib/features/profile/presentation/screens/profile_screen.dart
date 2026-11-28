@@ -1,4 +1,6 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/app_colors.dart';
 import '../../../../app/app_typography.dart';
@@ -498,6 +500,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   late final TextEditingController bioController;
 
   bool _isSaving = false;
+  XFile? _selectedAvatar;
+  Uint8List? _selectedAvatarBytes;
+  bool _removeAvatar = false;
+
 
   @override
   void initState() {
@@ -514,12 +520,123 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     );
   }
 
+
+  Future<void> _pickAvatar() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+
+      if (picked == null || !mounted) return;
+
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose an image smaller than 5 MB.')),
+        );
+        return;
+      }
+
+      setState(() {
+        _selectedAvatar = picked;
+        _selectedAvatarBytes = bytes;
+        _removeAvatar = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not select that image.')),
+      );
+    }
+  }
+
+  Widget _buildAvatarPreview() {
+    Widget image;
+
+    if (_selectedAvatarBytes != null) {
+      image = Image.memory(
+        _selectedAvatarBytes!,
+        width: 76,
+        height: 76,
+        fit: BoxFit.cover,
+      );
+    } else {
+      final currentUrl = widget.appState.avatarUrl as String?;
+      if (!_removeAvatar && currentUrl != null && currentUrl.isNotEmpty) {
+        image = Image.network(
+          currentUrl,
+          width: 76,
+          height: 76,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.person,
+            size: 38,
+            color: AppColors.textSecondary,
+          ),
+        );
+      } else {
+        image = const Icon(
+          Icons.person,
+          size: 38,
+          color: AppColors.textSecondary,
+        );
+      }
+    }
+
+    return ClipOval(
+      child: Container(
+        width: 76,
+        height: 76,
+        color: AppColors.surface,
+        alignment: Alignment.center,
+        child: image,
+      ),
+    );
+  }
+
+  Future<bool> _saveAvatar() async {
+    if (_selectedAvatarBytes != null && _selectedAvatar != null) {
+      final extension =
+          _selectedAvatar!.name.split('.').last.toLowerCase();
+
+      const contentTypes = {
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'png': 'image/png',
+        'webp': 'image/webp',
+      };
+
+      final contentType = contentTypes[extension];
+      if (contentType == null) {
+        widget.appState.authError = 'Choose a JPG, PNG or WEBP image.';
+        return false;
+      }
+
+      final result = await widget.appState.uploadProfileAvatar(
+        bytes: _selectedAvatarBytes!,
+        fileExtension: extension,
+        contentType: contentType,
+      );
+      return result == true;
+    }
+
+    if (_removeAvatar) {
+      final result = await widget.appState.removeProfileAvatar();
+      return result == true;
+    }
+
+    return true;
+  }
+
   Future<void> _saveProfile() async {
     if (_isSaving) return;
 
     setState(() => _isSaving = true);
 
-    final success = await widget.appState.updateProfile(
+    final profileSuccess = await widget.appState.updateProfile(
       newUsername: nameController.text,
       newDisplayName: displayNameController.text,
       newBio: bioController.text,
@@ -527,17 +644,35 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
 
     if (!mounted) return;
 
+    if (!profileSuccess) {
+      setState(() => _isSaving = false);
+      final message = widget.appState.authError;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            message.isEmpty ? 'Could not update your profile.' : message,
+          ),
+        ),
+      );
+      return;
+    }
+
+    final avatarSuccess = await _saveAvatar();
+
+    if (!mounted) return;
+
     setState(() => _isSaving = false);
 
-    if (!success) {
-      final message = widget.appState.authError as String;
+    if (!avatarSuccess) {
+      final message = widget.appState.authError;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             message.isEmpty
-                ? 'Could not update your profile.'
-                : message,
+                ? 'Profile details were saved, but the picture could not be updated.'
+                : 'Profile details were saved, but the picture could not be updated. $message',
           ),
         ),
       );
@@ -574,6 +709,43 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Row(
+            children: [
+              _buildAvatarPreview(),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Profile picture',
+                      style: AppTypography.label.copyWith(
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _isSaving ? null : _pickAvatar,
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Choose photo'),
+                    ),
+                    TextButton(
+                      onPressed: _isSaving
+                          ? null
+                          : () {
+                              setState(() {
+                                _selectedAvatar = null;
+                                _selectedAvatarBytes = null;
+                                _removeAvatar = true;
+                              });
+                            },
+                      child: const Text('Remove photo'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
           TextField(
             controller: nameController,
             maxLength: 24,

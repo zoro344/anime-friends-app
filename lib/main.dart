@@ -13,6 +13,7 @@ import 'features/manga/presentation/screens/manga_screen.dart';
 import 'features/news/presentation/screens/news_screen.dart';
 import 'features/notifications/presentation/screens/notifications_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
+import 'features/profile/presentation/screens/profile_setup_screen.dart';
 import 'features/watch/presentation/screens/watch_screen.dart';
 
 Future<void> main() async {
@@ -86,6 +87,14 @@ class _AnimeFriendsAppState extends State<AnimeFriendsApp> {
               return const Scaffold(
                 body: Center(child: CircularProgressIndicator()),
               );
+            }
+
+            if (state.needsProfileRecovery) {
+              return const AuthScreen();
+            }
+
+            if (state.isAuthenticated && !state.isProfileComplete) {
+              return const ProfileSetupScreen();
             }
 
             return state.isAuthenticated

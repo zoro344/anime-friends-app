@@ -71,5 +71,12 @@ class SupabaseService {
     return client.auth.resetPasswordForEmail(email.trim());
   }
 
+  Future<bool> signInWithGoogle() {
+    return client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: 'animefriends://login-callback',
+    );
+  }
+
   Future<void> signOut() => client.auth.signOut();
 }

@@ -6,6 +6,169 @@ import '../../../../core/state/app_state_scope.dart';
 const _purple = Color(0xFF9B6DFF);
 const _surface = Color(0xFF171220);
 
+class LibraryStatistics extends StatelessWidget {
+  const LibraryStatistics({
+    super.key,
+    required this.anime,
+    required this.manga,
+  });
+
+  final List<Map<String, dynamic>> anime;
+  final List<Map<String, dynamic>> manga;
+
+  int _number(dynamic value) {
+    if (value is num) return value.toInt();
+    return int.tryParse('$value') ?? 0;
+  }
+
+  Widget _statTile(String value, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.035),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withOpacity(0.06)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white54,
+              fontSize: 9,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeAnime = anime
+        .where((entry) => entry['status'] == 'watching')
+        .length;
+    final activeManga = manga
+        .where((entry) => entry['status'] == 'reading')
+        .length;
+
+    final completed = anime
+            .where((entry) => entry['status'] == 'completed')
+            .length +
+        manga.where((entry) => entry['status'] == 'completed').length;
+
+    final episodes = anime.fold<int>(
+      0,
+      (sum, entry) => sum + _number(entry['episodes_watched']),
+    );
+    final chapters = manga.fold<int>(
+      0,
+      (sum, entry) => sum + _number(entry['chapters_read']),
+    );
+    final rewatches = anime.fold<int>(
+          0,
+          (sum, entry) => sum + _number(entry['rewatch_count']),
+        ) +
+        manga.fold<int>(
+          0,
+          (sum, entry) => sum + _number(entry['reread_count']),
+        );
+
+    final ratings = <num>[
+      for (final entry in anime)
+        if (entry['personal_rating'] is num &&
+            (entry['personal_rating'] as num) > 0)
+          entry['personal_rating'] as num,
+      for (final entry in manga)
+        if (entry['personal_rating'] is num &&
+            (entry['personal_rating'] as num) > 0)
+          entry['personal_rating'] as num,
+    ];
+
+    final averageRating = ratings.isEmpty
+        ? '—'
+        : (ratings.fold<num>(0, (sum, rating) => sum + rating) /
+                ratings.length)
+            .toStringAsFixed(1);
+
+    final active = activeAnime + activeManga;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withOpacity(0.07)),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          dividerColor: Colors.transparent,
+        ),
+        child: ExpansionTile(
+          initiallyExpanded: false,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          iconColor: _purple,
+          collapsedIconColor: Colors.white54,
+          title: const Text(
+            'Statistics',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(
+            '$active active · $completed completed · '
+            '$episodes episodes · $chapters chapters',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white54,
+              fontSize: 10,
+            ),
+          ),
+          children: [
+            GridView.count(
+              crossAxisCount: 3,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              childAspectRatio: 1.65,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _statTile('$active', 'Watching / Reading'),
+                _statTile('$completed', 'Completed'),
+                _statTile('$episodes', 'Episodes watched'),
+                _statTile('$chapters', 'Chapters read'),
+                _statTile(averageRating, 'Average rating'),
+                _statTile('$rewatches', 'Rewatches / Rereads'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+}
+
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
 
@@ -67,6 +230,17 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (id.isEmpty) return;
 
     var status = '${entry['status'] ?? 'plan_to_watch'}';
+    var statusChanged = false;
+    final originalEpisodes = _number(entry['episodes_watched']);
+    final originalTotalEpisodes = entry['total_episodes'] == null
+        ? null
+        : _number(entry['total_episodes']);
+    final originalRating = entry['personal_rating'] == null
+        ? null
+        : _number(entry['personal_rating']);
+    final originalRewatchCount = _number(entry['rewatch_count']);
+    final originalPriority = _number(entry['priority'] ?? 2);
+    final originalNotes = '${entry['notes'] ?? ''}'.trim();
     final episodes = TextEditingController(
       text: '${entry['episodes_watched'] ?? 0}',
     );
@@ -87,6 +261,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     final notes = TextEditingController(
       text: '${entry['notes'] ?? ''}',
     );
+    DateTime? startedAt =
+        DateTime.tryParse('${entry['started_at'] ?? ''}');
+    DateTime? completedAt =
+        DateTime.tryParse('${entry['completed_at'] ?? ''}');
+    var startedAtChanged = false;
+    var completedAtChanged = false;
+    var clearStartedAt = false;
+    var clearCompletedAt = false;
 
     await showDialog<void>(
       context: context,
@@ -116,7 +298,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                       )
                       .toList(),
                   onChanged: (value) {
-                    if (value != null) refresh(() => status = value);
+                    if (value != null) {
+                      refresh(() {
+                        status = value;
+                        statusChanged = true;
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 12),
@@ -133,6 +320,36 @@ class _LibraryScreenState extends State<LibraryScreen>
                   decoration: const InputDecoration(
                     labelText: 'Total episodes (optional)',
                   ),
+                ),
+                _dateField(
+                  context,
+                  'Started date',
+                  startedAt,
+                  (value) => refresh(() {
+                    startedAt = value;
+                    startedAtChanged = true;
+                    clearStartedAt = false;
+                  }),
+                  () => refresh(() {
+                    startedAt = null;
+                    startedAtChanged = true;
+                    clearStartedAt = true;
+                  }),
+                ),
+                _dateField(
+                  context,
+                  'Completed date',
+                  completedAt,
+                  (value) => refresh(() {
+                    completedAt = value;
+                    completedAtChanged = true;
+                    clearCompletedAt = false;
+                  }),
+                  () => refresh(() {
+                    completedAt = null;
+                    completedAtChanged = true;
+                    clearCompletedAt = true;
+                  }),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -199,13 +416,32 @@ class _LibraryScreenState extends State<LibraryScreen>
 
                 await state.updateAnimeLibraryEntry(
                   animeId: id,
-                  status: status,
-                  episodesWatched: watched,
-                  totalEpisodes: totalEpisodes,
-                  personalRating: personalRating,
-                  rewatchCount: rewatch,
-                  priority: priorityValue,
-                  notes: notesValue,
+                  status: statusChanged ? status : null,
+                  episodesWatched:
+                      watched != originalEpisodes ? watched : null,
+                  totalEpisodes: totalEpisodes != null &&
+                          totalEpisodes != originalTotalEpisodes
+                      ? totalEpisodes
+                      : null,
+                  clearTotalEpisodes: total.text.trim().isEmpty &&
+                      originalTotalEpisodes != null,
+                  personalRating:
+                      personalRating != originalRating ? personalRating : null,
+                  clearPersonalRating: rating.text.trim().isEmpty &&
+                      originalRating != null,
+                  rewatchCount:
+                      rewatch != originalRewatchCount ? rewatch : null,
+                  priority:
+                      priorityValue != originalPriority ? priorityValue : null,
+                  notes: notesValue != originalNotes ? notesValue : null,
+                  startedAt: startedAtChanged && !clearStartedAt
+                      ? startedAt
+                      : null,
+                  completedAt: completedAtChanged && !clearCompletedAt
+                      ? completedAt
+                      : null,
+                  clearStartedAt: clearStartedAt,
+                  clearCompletedAt: clearCompletedAt,
                 );
 
                 if (!mounted) return;
@@ -244,6 +480,21 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (id.isEmpty) return;
 
     var status = '${entry['status'] ?? 'plan_to_read'}';
+    var statusChanged = false;
+    final originalChapters = _number(entry['chapters_read']);
+    final originalTotalChapters = entry['total_chapters'] == null
+        ? null
+        : _number(entry['total_chapters']);
+    final originalVolumes = _number(entry['volumes_read']);
+    final originalTotalVolumes = entry['total_volumes'] == null
+        ? null
+        : _number(entry['total_volumes']);
+    final originalRating = entry['personal_rating'] == null
+        ? null
+        : _number(entry['personal_rating']);
+    final originalRereadCount = _number(entry['reread_count']);
+    final originalPriority = _number(entry['priority'] ?? 2);
+    final originalNotes = '${entry['notes'] ?? ''}'.trim();
     final chapters = TextEditingController(
       text: '${entry['chapters_read'] ?? 0}',
     );
@@ -274,6 +525,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     final notes = TextEditingController(
       text: '${entry['notes'] ?? ''}',
     );
+    DateTime? startedAt =
+        DateTime.tryParse('${entry['started_at'] ?? ''}');
+    DateTime? completedAt =
+        DateTime.tryParse('${entry['completed_at'] ?? ''}');
+    var startedAtChanged = false;
+    var completedAtChanged = false;
+    var clearStartedAt = false;
+    var clearCompletedAt = false;
 
     await showDialog<void>(
       context: context,
@@ -303,7 +562,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                       )
                       .toList(),
                   onChanged: (value) {
-                    if (value != null) refresh(() => status = value);
+                    if (value != null) {
+                      refresh(() {
+                        status = value;
+                        statusChanged = true;
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 12),
@@ -312,6 +576,36 @@ class _LibraryScreenState extends State<LibraryScreen>
                 _numberField(volumes, 'Volumes read'),
                 _numberField(totalVolumes, 'Total volumes (optional)'),
                 _numberField(rating, 'Your rating (1–10, optional)'),
+                _dateField(
+                  context,
+                  'Started date',
+                  startedAt,
+                  (value) => refresh(() {
+                    startedAt = value;
+                    startedAtChanged = true;
+                    clearStartedAt = false;
+                  }),
+                  () => refresh(() {
+                    startedAt = null;
+                    startedAtChanged = true;
+                    clearStartedAt = true;
+                  }),
+                ),
+                _dateField(
+                  context,
+                  'Completed date',
+                  completedAt,
+                  (value) => refresh(() {
+                    completedAt = value;
+                    completedAtChanged = true;
+                    clearCompletedAt = false;
+                  }),
+                  () => refresh(() {
+                    completedAt = null;
+                    completedAtChanged = true;
+                    clearCompletedAt = true;
+                  }),
+                ),
                 const SizedBox(height: 12),
                 _numberField(rereadCount, 'Reread count'),
                 _numberField(
@@ -375,15 +669,40 @@ class _LibraryScreenState extends State<LibraryScreen>
 
                 final success = await state.updateMangaLibraryEntry(
                   mangaId: id,
-                  status: status,
-                  chaptersRead: chapterCount,
-                  totalChapters: chapterTotal,
-                  volumesRead: volumeCount,
-                  totalVolumes: volumeTotal,
-                  personalRating: personalRating,
-                  rereadCount: reread,
-                  priority: priorityValue,
-                  notes: notesValue,
+                  status: statusChanged ? status : null,
+                  chaptersRead:
+                      chapterCount != originalChapters ? chapterCount : null,
+                  totalChapters: chapterTotal != null &&
+                          chapterTotal != originalTotalChapters
+                      ? chapterTotal
+                      : null,
+                  clearTotalChapters: totalChapters.text.trim().isEmpty &&
+                      originalTotalChapters != null,
+                  volumesRead:
+                      volumeCount != originalVolumes ? volumeCount : null,
+                  totalVolumes: volumeTotal != null &&
+                          volumeTotal != originalTotalVolumes
+                      ? volumeTotal
+                      : null,
+                  clearTotalVolumes: totalVolumes.text.trim().isEmpty &&
+                      originalTotalVolumes != null,
+                  personalRating:
+                      personalRating != originalRating ? personalRating : null,
+                  clearPersonalRating: rating.text.trim().isEmpty &&
+                      originalRating != null,
+                  rereadCount:
+                      reread != originalRereadCount ? reread : null,
+                  priority:
+                      priorityValue != originalPriority ? priorityValue : null,
+                  notes: notesValue != originalNotes ? notesValue : null,
+                  startedAt: startedAtChanged && !clearStartedAt
+                      ? startedAt
+                      : null,
+                  completedAt: completedAtChanged && !clearCompletedAt
+                      ? completedAt
+                      : null,
+                  clearStartedAt: clearStartedAt,
+                  clearCompletedAt: clearCompletedAt,
                 );
 
                 if (!mounted) return;
@@ -420,6 +739,65 @@ class _LibraryScreenState extends State<LibraryScreen>
     rereadCount.dispose();
     priority.dispose();
     notes.dispose();
+  }
+
+  Widget _dateField(
+    BuildContext context,
+    String label,
+    DateTime? value,
+    ValueChanged<DateTime?> onChanged,
+    VoidCallback onClear,
+  ) {
+    final dateText = value == null
+        ? 'Not set'
+        : '${value.year.toString().padLeft(4, '0')}-'
+            '${value.month.toString().padLeft(2, '0')}-'
+            '${value.day.toString().padLeft(2, '0')}';
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 3),
+                Text(dateText, style: const TextStyle(color: Colors.white)),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              final now = DateTime.now();
+              final firstDate = DateTime(1900);
+              final lastDate = DateTime(2100, 12, 31);
+              final selected = value ?? now;
+              final initial = selected.isBefore(firstDate)
+                  ? firstDate
+                  : selected.isAfter(lastDate)
+                      ? lastDate
+                      : selected;
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: initial,
+                firstDate: firstDate,
+                lastDate: lastDate,
+              );
+              if (picked != null) onChanged(picked);
+            },
+            child: const Text('Choose'),
+          ),
+          if (value != null)
+            IconButton(
+              tooltip: 'Clear $label date',
+              onPressed: onClear,
+              icon: const Icon(Icons.clear, color: Colors.white70),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _numberField(
@@ -749,6 +1127,8 @@ class _LibraryScreenState extends State<LibraryScreen>
               return _entryCard(
                 title: '${entry['anime_title'] ?? 'Untitled anime'}',
                 image: entry['cover_url']?.toString(),
+                startedAt: entry['started_at']?.toString(),
+                completedAt: entry['completed_at']?.toString(),
                 status: status,
                 progress: total == null
                     ? '$watched episodes watched'
@@ -817,6 +1197,8 @@ class _LibraryScreenState extends State<LibraryScreen>
               return _entryCard(
                 title: '${entry['manga_title'] ?? 'Untitled manga'}',
                 image: entry['cover_url']?.toString(),
+                startedAt: entry['started_at']?.toString(),
+                completedAt: entry['completed_at']?.toString(),
                 status: status,
                 progress: progress,
                 progressValue: progressValue,
@@ -837,9 +1219,21 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
   }
 
+  String _formatEntryDate(String value) {
+    final date = DateTime.tryParse(value);
+    if (date == null) return value;
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
   Widget _entryCard({
     required String title,
     required String? image,
+    String? startedAt,
+    String? completedAt,
     required String status,
     required String progress,
     required double? progressValue,
@@ -913,6 +1307,28 @@ class _LibraryScreenState extends State<LibraryScreen>
                     fontWeight: FontWeight.w500,
                   ),
                 ),
+                if (startedAt != null && startedAt.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(
+                      'Started: ${_formatEntryDate(startedAt)}',
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                if (completedAt != null && completedAt.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      'Completed: ${_formatEntryDate(completedAt)}',
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
                 if (progressValue != null) ...[
                   const SizedBox(height: 7),
                   ClipRRect(
@@ -992,12 +1408,15 @@ class _LibraryScreenState extends State<LibraryScreen>
     return AnimatedBuilder(
       animation: state,
       builder: (context, _) {
-        final animeCount = state.animeLibraryEntries.length;
-        final mangaCount = state.mangaLibraryEntries.length;
+        final animeEntries = state.animeLibraryEntries;
+        final mangaEntries = state.mangaLibraryEntries;
+        final animeCount = animeEntries.length;
+        final mangaCount = mangaEntries.length;
 
         return Column(
           children: [
             _libraryHeader(animeCount, mangaCount),
+            LibraryStatistics(anime: animeEntries, manga: mangaEntries),
             Container(
               margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
               padding: const EdgeInsets.all(4),

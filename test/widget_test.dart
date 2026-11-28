@@ -5,6 +5,7 @@ import 'package:anime_friends/core/network/api_client.dart';
 import 'package:anime_friends/core/state/app_state.dart';
 import 'package:anime_friends/main.dart';
 import 'package:flutter/material.dart';
+import 'package:anime_friends/features/library/presentation/screens/library_screen.dart';
 
 class _FakeHttpClient extends http.BaseClient {
   @override
@@ -189,4 +190,171 @@ void main() {
     expect(find.text('Enter a valid email address.'), findsOneWidget);
     expect(testState.isBusy, isFalse);
   });
+
+  testWidgets('Google sign-in button is displayed', (tester) async {
+    final testApi = AnimeFriendsApi(
+      client: _FakeHttpClient(),
+      storage: const FlutterSecureStorage(),
+    );
+
+    final testState = AppState(api: testApi)
+      ..isInitializing = false;
+
+    addTearDown(testState.dispose);
+
+    await tester.pumpWidget(AnimeFriendsApp(appState: testState));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('OR CONTINUE WITH EMAIL'), findsOneWidget);
+  });
+
+  testWidgets('Incomplete authenticated profile opens profile setup', (
+    tester,
+  ) async {
+    final testApi = AnimeFriendsApi(
+      client: _FakeHttpClient(),
+      storage: const FlutterSecureStorage(),
+    );
+
+    final testState = AppState(api: testApi)
+      ..isInitializing = false
+      ..isAuthenticated = true
+      ..isProfileComplete = false
+      ..userId = 'test-user'
+      ..username = 'user_test'
+      ..displayName = 'Test User';
+
+    addTearDown(testState.dispose);
+
+    await tester.pumpWidget(AnimeFriendsApp(appState: testState));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Make it yours'), findsOneWidget);
+    expect(find.text('Finish profile'), findsOneWidget);
+    expect(find.text('Welcome back'), findsNothing);
+  });
+
+  testWidgets('Profile setup rejects an invalid username', (tester) async {
+    final testApi = AnimeFriendsApi(
+      client: _FakeHttpClient(),
+      storage: const FlutterSecureStorage(),
+    );
+
+    final testState = AppState(api: testApi)
+      ..isInitializing = false
+      ..isAuthenticated = true
+      ..isProfileComplete = false
+      ..userId = 'test-user';
+
+    addTearDown(testState.dispose);
+
+    await tester.pumpWidget(AnimeFriendsApp(appState: testState));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'ab');
+    await tester.tap(find.text('Finish profile'));
+    await tester.pump();
+
+    expect(
+      find.text(
+        'Choose a username with 3–24 lowercase letters, numbers or underscores.',
+      ),
+      findsOneWidget,
+    );
+    expect(testState.isProfileComplete, isFalse);
+  });
+
+
+  testWidgets('Library statistics calculate anime and manga totals', (
+    tester,
+  ) async {
+    await tester.view.setPhysicalSize(const Size(800, 1000));
+    await tester.view.setDevicePixelRatio(1);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LibraryStatistics(
+            anime: [
+              {
+                'status': 'watching',
+                'episodes_watched': 12,
+                'rewatch_count': 1,
+                'personal_rating': 8,
+              },
+              {
+                'status': 'completed',
+                'episodes_watched': 24,
+                'rewatch_count': 2,
+                'personal_rating': 10,
+              },
+            ],
+            manga: [
+              {
+                'status': 'reading',
+                'chapters_read': 30,
+                'reread_count': 1,
+                'personal_rating': 6,
+              },
+              {
+                'status': 'completed',
+                'chapters_read': 10,
+                'reread_count': 0,
+              },
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.text('2 active · 2 completed · 36 episodes · 40 chapters'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Statistics'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Watching / Reading'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('Episodes watched'), findsOneWidget);
+    expect(find.text('Chapters read'), findsOneWidget);
+    expect(find.text('Average rating'), findsOneWidget);
+    expect(find.text('Rewatches / Rereads'), findsOneWidget);
+
+    expect(find.text('36'), findsOneWidget);
+    expect(find.text('40'), findsOneWidget);
+    expect(find.text('8.0'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+  });
+
+  testWidgets('Library statistics handle an empty library', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: LibraryStatistics(
+            anime: [],
+            manga: [],
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.text('0 active · 0 completed · 0 episodes · 0 chapters'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Statistics'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('Watching / Reading'), findsOneWidget);
+  });
+
 }

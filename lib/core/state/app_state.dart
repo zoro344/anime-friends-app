@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:firebase_messaging/firebase_messaging.dart' show AuthorizationStatus;
@@ -15,6 +16,7 @@ import '../network/api_client.dart';
 import '../services/supabase_service.dart';
 import '../services/fcm_service.dart';
 import '../services/anime_news_service.dart';
+import '../utils/library_progress_rules.dart';
 
 class AppState extends ChangeNotifier {
   AppState({
@@ -26,6 +28,8 @@ class AppState extends ChangeNotifier {
   final AnimeFriendsApi api;
   final AnimeNewsService _newsService;
   StreamSubscription<String>? _fcmTokenSubscription;
+  StreamSubscription<dynamic>? _authStateSubscription;
+  bool _googleSignInPending = false;
   Future<void>? _fcmRegistrationTask;
   String _registeredFcmToken = '';
   int _newsRequestGeneration = 0;
@@ -48,6 +52,7 @@ class AppState extends ChangeNotifier {
   bool isAuthenticated = false;
   bool isBusy = false;
   bool needsProfileRecovery = false;
+  bool isProfileComplete = true;
   String authError = '';
   String authMessage = '';
   String feedError = '';
@@ -211,6 +216,14 @@ class AppState extends ChangeNotifier {
     unawaited(_refreshSocialData());
   }
 
+  Future<void> _startSocialRealtimeSafely() async {
+    try {
+      await _startSocialRealtime();
+    } catch (error) {
+      debugPrint('Social realtime startup failed: $error');
+    }
+  }
+
   Future<void> _refreshSocialData() async {
     if (!isAuthenticated || !SupabaseService.isInitialized) return;
 
@@ -249,12 +262,15 @@ class AppState extends ChangeNotifier {
         return;
       }
 
+      _listenForAuthChanges();
+
       final user = SupabaseService.currentUser;
       if (user != null) {
         await _loadSupabaseProfile(user.id);
         isAuthenticated = true;
+        unawaited(loadPersonalLibraries());
         _fcmRegistrationTask = _registerFcmToken();
-        await _startSocialRealtime();
+        await _startSocialRealtimeSafely();
         await loadFeed();
       }
     } catch (_) {
@@ -272,7 +288,7 @@ class AppState extends ChangeNotifier {
   Future<void> _loadSupabaseProfile(String id) async {
     final profile = await SupabaseService.client
         .from('profiles')
-        .select('id, username, display_name, bio, avatar_url')
+        .select('id, username, display_name, bio, avatar_url, is_profile_complete')
         .eq('id', id)
         .maybeSingle();
 
@@ -286,6 +302,81 @@ class AppState extends ChangeNotifier {
     handle = '@$username';
     bio = '${profile['bio'] ?? ''}';
     avatarUrl = profile['avatar_url']?.toString();
+    isProfileComplete = profile['is_profile_complete'] == true;
+  }
+
+  void _listenForAuthChanges() {
+    if (_authStateSubscription != null ||
+        !SupabaseService.isInitialized) {
+      return;
+    }
+
+    _authStateSubscription =
+        SupabaseService.client.auth.onAuthStateChange.listen((authState) {
+      if (authState.event == AuthChangeEvent.signedIn &&
+          _googleSignInPending) {
+        _googleSignInPending = false;
+        unawaited(Future<void>(() async {
+          await _completeGoogleSignIn(authState.session);
+        }));
+      }
+    });
+  }
+
+  Future<void> signInWithGoogle() async {
+    if (!SupabaseService.isInitialized) {
+      authError = 'Google sign-in is not configured yet.';
+      notifyListeners();
+      return;
+    }
+
+    isBusy = true;
+    authError = '';
+    authMessage = '';
+    _googleSignInPending = true;
+    notifyListeners();
+
+    try {
+      final launched =
+          await SupabaseService.instance.signInWithGoogle();
+
+      if (!launched) {
+        _googleSignInPending = false;
+        authError = 'Could not open Google sign-in. Please try again.';
+      }
+    } catch (_) {
+      _googleSignInPending = false;
+      authError = 'Google sign-in could not be started. Please try again.';
+    } finally {
+      isBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _completeGoogleSignIn(Session? session) async {
+    if (session == null) return;
+
+    isBusy = true;
+    notifyListeners();
+
+    try {
+      await _loadSupabaseProfile(session.user.id);
+      isAuthenticated = true;
+      needsProfileRecovery = false;
+      authError = '';
+      unawaited(loadPersonalLibraries());
+      _fcmRegistrationTask = _registerFcmToken();
+      await _startSocialRealtimeSafely();
+      await loadFeed();
+    } catch (_) {
+      isAuthenticated = false;
+      needsProfileRecovery = true;
+      authError =
+          'Your Google account is signed in, but your profile could not be loaded. Retry below.';
+    } finally {
+      isBusy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> retryProfileRecovery() async {
@@ -305,8 +396,9 @@ class AppState extends ChangeNotifier {
     try {
       await _loadSupabaseProfile(user.id);
       isAuthenticated = true;
+      unawaited(loadPersonalLibraries());
       _fcmRegistrationTask = _registerFcmToken();
-      await _startSocialRealtime();
+      await _startSocialRealtimeSafely();
       needsProfileRecovery = false;
       authError = '';
       await loadFeed();
@@ -327,6 +419,7 @@ class AppState extends ChangeNotifier {
     String usernameInput, [
     String displayName = '',
   ]) async {
+    _googleSignInPending = false;
     authError = '';
     authMessage = '';
 
@@ -359,13 +452,15 @@ class AppState extends ChangeNotifier {
 
       await _loadSupabaseProfile(response.user!.id);
       isAuthenticated = true;
+      unawaited(loadPersonalLibraries());
       _fcmRegistrationTask = _registerFcmToken();
-      await _startSocialRealtime();
+      await _startSocialRealtimeSafely();
       await loadFeed();
     });
   }
 
   Future<void> signIn(String email, String password) async {
+    _googleSignInPending = false;
     authError = '';
     authMessage = '';
 
@@ -382,8 +477,9 @@ class AppState extends ChangeNotifier {
 
       await _loadSupabaseProfile(user.id);
       isAuthenticated = true;
+      unawaited(loadPersonalLibraries());
       _fcmRegistrationTask = _registerFcmToken();
-      await _startSocialRealtime();
+      await _startSocialRealtimeSafely();
       await loadFeed();
     });
   }
@@ -543,6 +639,32 @@ class AppState extends ChangeNotifier {
     handle = '@$username';
     bio = '${user['bio'] ?? ''}';
     avatarUrl = (user['avatar_url'] ?? user['avatar'])?.toString();
+    isProfileComplete = user['is_profile_complete'] == true;
+  }
+
+  Future<void> loadPersonalLibraries() async {
+    if (!isAuthenticated ||
+        !SupabaseService.isInitialized ||
+        userId.isEmpty) {
+      return;
+    }
+
+    final requestedUserId = userId;
+
+    await Future.wait([
+      _loadLibrary(requestedUserId),
+      _loadMangaLibrary(requestedUserId),
+    ]);
+
+    if (_isCurrentLibraryUser(requestedUserId)) {
+      notifyListeners();
+    }
+  }
+
+  bool _isCurrentLibraryUser(String expectedUserId) {
+    return isAuthenticated &&
+        userId == expectedUserId &&
+        SupabaseService.currentUser?.id == expectedUserId;
   }
 
   Future<void> loadData() async {
@@ -551,8 +673,7 @@ class AppState extends ChangeNotifier {
     }
 
     await Future.wait([
-      _loadLibrary(),
-      _loadMangaLibrary(),
+      loadPersonalLibraries(),
       _loadRooms(),
       _loadChats(),
       _loadFriends(),
@@ -587,8 +708,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _loadLibrary() async {
-    if (!SupabaseService.isInitialized || userId.isEmpty) return;
+  Future<void> _loadLibrary(String expectedUserId) async {
+    if (!SupabaseService.isInitialized ||
+        !_isCurrentLibraryUser(expectedUserId)) {
+      return;
+    }
 
     try {
       const pageSize = 200;
@@ -603,9 +727,11 @@ class AppState extends ChangeNotifier {
               'episodes_watched, total_episodes, personal_rating, '
               'started_at, completed_at, rewatch_count, priority, notes',
             )
-            .eq('user_id', userId)
+            .eq('user_id', expectedUserId)
             .order('id')
             .range(offset, offset + pageSize - 1);
+
+        if (!_isCurrentLibraryUser(expectedUserId)) return;
 
         final page = (response as List<dynamic>)
             .whereType<Map<String, dynamic>>()
@@ -616,6 +742,7 @@ class AppState extends ChangeNotifier {
         offset += pageSize;
       }
 
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
       _watchlist.clear();
       _libraryIdsByTitle.clear();
       _animeLibraryEntriesById.clear();
@@ -633,12 +760,17 @@ class AppState extends ChangeNotifier {
 
       animeError = '';
     } catch (_) {
-      animeError = 'Could not load your anime library. Please try again.';
+      if (_isCurrentLibraryUser(expectedUserId)) {
+        animeError = 'Could not load your anime library. Please try again.';
+      }
     }
   }
 
-  Future<void> _loadMangaLibrary() async {
-    if (!SupabaseService.isInitialized || userId.isEmpty) return;
+  Future<void> _loadMangaLibrary(String expectedUserId) async {
+    if (!SupabaseService.isInitialized ||
+        !_isCurrentLibraryUser(expectedUserId)) {
+      return;
+    }
 
     try {
       const pageSize = 200;
@@ -654,9 +786,11 @@ class AppState extends ChangeNotifier {
               'personal_rating, started_at, completed_at, '
               'reread_count, priority, notes',
             )
-            .eq('user_id', userId)
+            .eq('user_id', expectedUserId)
             .order('id')
             .range(offset, offset + pageSize - 1);
+
+        if (!_isCurrentLibraryUser(expectedUserId)) return;
 
         final page = (response as List<dynamic>)
             .whereType<Map<String, dynamic>>()
@@ -667,6 +801,7 @@ class AppState extends ChangeNotifier {
         offset += pageSize;
       }
 
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
       _mangaLibraryEntriesById.clear();
 
       for (final row in rows) {
@@ -679,7 +814,9 @@ class AppState extends ChangeNotifier {
 
       mangaError = '';
     } catch (_) {
-      mangaError = 'Could not load your manga library. Please try again.';
+      if (_isCurrentLibraryUser(expectedUserId)) {
+        mangaError = 'Could not load your manga library. Please try again.';
+      }
     }
   }
 
@@ -705,6 +842,8 @@ class AppState extends ChangeNotifier {
       return false;
     }
 
+    final expectedUserId = userId;
+
     try {
       final response = await SupabaseService.client
           .from('manga_library')
@@ -721,6 +860,8 @@ class AppState extends ChangeNotifier {
           )
           .single();
 
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
+
       _mangaLibraryEntriesById['$mangaId'] =
           Map<String, dynamic>.from(response);
 
@@ -728,6 +869,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (error, stackTrace) {
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
       debugPrint('Manga library insert failed: $error');
       debugPrintStack(stackTrace: stackTrace);
       mangaError = 'Could not add this manga. Please try again.';
@@ -747,6 +889,13 @@ class AppState extends ChangeNotifier {
     int? rereadCount,
     int? priority,
     String? notes,
+    DateTime? startedAt,
+    DateTime? completedAt,
+    bool clearStartedAt = false,
+    bool clearCompletedAt = false,
+    bool clearTotalChapters = false,
+    bool clearTotalVolumes = false,
+    bool clearPersonalRating = false,
   }) async {
     mangaError = '';
 
@@ -796,10 +945,42 @@ class AppState extends ChangeNotifier {
       return false;
     }
 
+    if ((clearTotalChapters && totalChapters != null) ||
+        (clearTotalVolumes && totalVolumes != null) ||
+        (clearPersonalRating && personalRating != null)) {
+      mangaError = 'Choose a value or clear it, not both.';
+      notifyListeners();
+      return false;
+    }
+
     final current = _mangaLibraryEntriesById[mangaId];
 
     if (current == null) {
       mangaError = 'This manga is not in your library.';
+      notifyListeners();
+      return false;
+    }
+
+    if ((startedAt != null && clearStartedAt) ||
+        (completedAt != null && clearCompletedAt)) {
+      mangaError = 'Choose a date or clear it, not both.';
+      notifyListeners();
+      return false;
+    }
+
+    final effectiveStartDate = clearStartedAt
+        ? null
+        : startedAt ??
+            DateTime.tryParse(current['started_at']?.toString() ?? '');
+    final effectiveCompletionDate = clearCompletedAt
+        ? null
+        : completedAt ??
+            DateTime.tryParse(current['completed_at']?.toString() ?? '');
+
+    if (effectiveStartDate != null &&
+        effectiveCompletionDate != null &&
+        effectiveStartDate.isAfter(effectiveCompletionDate)) {
+      mangaError = 'Start date cannot be after completion date.';
       notifyListeners();
       return false;
     }
@@ -819,10 +1000,12 @@ class AppState extends ChangeNotifier {
     final currentTotalVolumes = current['total_volumes'] is num
         ? (current['total_volumes'] as num).toInt()
         : null;
-    final effectiveTotalChapters =
-        totalChapters ?? currentTotalChapters;
-    final effectiveTotalVolumes =
-        totalVolumes ?? currentTotalVolumes;
+    final effectiveTotalChapters = clearTotalChapters
+        ? null
+        : totalChapters ?? currentTotalChapters;
+    final effectiveTotalVolumes = clearTotalVolumes
+        ? null
+        : totalVolumes ?? currentTotalVolumes;
 
     if (effectiveTotalChapters != null &&
             effectiveChapters > effectiveTotalChapters ||
@@ -837,11 +1020,18 @@ class AppState extends ChangeNotifier {
 
     if (status != null) updates['status'] = status;
     if (chaptersRead != null) updates['chapters_read'] = chaptersRead;
-    if (totalChapters != null) updates['total_chapters'] = totalChapters;
+    if (totalChapters != null || clearTotalChapters) {
+      updates['total_chapters'] =
+          clearTotalChapters ? null : totalChapters;
+    }
     if (volumesRead != null) updates['volumes_read'] = volumesRead;
-    if (totalVolumes != null) updates['total_volumes'] = totalVolumes;
-    if (personalRating != null) {
-      updates['personal_rating'] = personalRating;
+    if (totalVolumes != null || clearTotalVolumes) {
+      updates['total_volumes'] =
+          clearTotalVolumes ? null : totalVolumes;
+    }
+    if (personalRating != null || clearPersonalRating) {
+      updates['personal_rating'] =
+          clearPersonalRating ? null : personalRating;
     }
     if (rereadCount != null) updates['reread_count'] = rereadCount;
     if (priority != null) updates['priority'] = priority;
@@ -850,49 +1040,92 @@ class AppState extends ChangeNotifier {
     }
 
     final today = DateTime.now().toIso8601String().split('T').first;
-    var effectiveStatus = status ?? current['status']?.toString();
+    var effectiveStatus = resolveMangaLibraryStatus(
+      currentStatus: current['status']?.toString(),
+      requestedStatus: status,
+      chaptersRead: effectiveChapters,
+      totalChapters: effectiveTotalChapters,
+      volumesRead: effectiveVolumes,
+      totalVolumes: effectiveTotalVolumes,
+      chaptersChanged: chaptersRead != null,
+      chapterTotalChanged: totalChapters != null || clearTotalChapters,
+      volumesChanged: volumesRead != null,
+      volumeTotalChanged: totalVolumes != null || clearTotalVolumes,
+    );
 
-    if (status == null && chaptersRead != null) {
-      if (effectiveTotalChapters != null &&
-          effectiveChapters >= effectiveTotalChapters) {
-        effectiveStatus = 'completed';
-      } else if (effectiveStatus == 'completed' &&
-          effectiveTotalChapters != null &&
-          effectiveChapters < effectiveTotalChapters) {
-        effectiveStatus = 'reading';
-      } else if (effectiveStatus == 'plan_to_read') {
-        effectiveStatus = 'reading';
+    if (effectiveStatus != current['status']) {
+      updates['status'] = effectiveStatus;
+    }
+
+    final shouldUpdateAutomaticDates =
+        status != null ||
+        chaptersRead != null ||
+        volumesRead != null ||
+        effectiveStatus != current['status'];
+
+    if (shouldUpdateAutomaticDates) {
+      if ((effectiveStatus == 'reading' ||
+              effectiveStatus == 'completed') &&
+          current['started_at'] == null &&
+          current['completed_at'] == null) {
+        updates['started_at'] = today;
       }
-      if (effectiveStatus != current['status']) {
-        updates['status'] = effectiveStatus;
+
+      if (effectiveStatus == 'completed') {
+        if (current['completed_at'] == null) {
+          updates['completed_at'] = today;
+        }
+      } else if (status != null ||
+          effectiveStatus != current['status']) {
+        updates['completed_at'] = null;
       }
     }
 
-    if ((effectiveStatus == 'reading' ||
-            effectiveStatus == 'completed') &&
-        current['started_at'] == null) {
-      updates['started_at'] = today;
+    if (startedAt != null || clearStartedAt) {
+      updates['started_at'] =
+          clearStartedAt ? null : startedAt!.toIso8601String().split('T').first;
+    }
+    if (completedAt != null || clearCompletedAt) {
+      updates['completed_at'] = clearCompletedAt
+          ? null
+          : completedAt!.toIso8601String().split('T').first;
     }
 
-    if (effectiveStatus == 'completed') {
-      if (current['completed_at'] == null) {
-        updates['completed_at'] = today;
-      }
-    } else if (status != null ||
-        effectiveStatus != current['status']) {
-      updates['completed_at'] = null;
+    final savedStartDate = DateTime.tryParse(
+      (updates.containsKey('started_at')
+              ? updates['started_at']
+              : current['started_at'])
+          ?.toString() ?? '',
+    );
+    final savedCompletionDate = DateTime.tryParse(
+      (updates.containsKey('completed_at')
+              ? updates['completed_at']
+              : current['completed_at'])
+          ?.toString() ?? '',
+    );
+
+    if (savedStartDate != null &&
+        savedCompletionDate != null &&
+        savedStartDate.isAfter(savedCompletionDate)) {
+      mangaError = 'Start date cannot be after completion date.';
+      notifyListeners();
+      return false;
     }
 
     if (updates.isEmpty) return true;
+
+    final expectedUserId = userId;
 
     try {
       final response = await SupabaseService.client
           .from('manga_library')
           .update(updates)
           .eq('manga_id', parsedId)
-          .eq('user_id', userId)
+          .eq('user_id', expectedUserId)
           .select('id')
           .maybeSingle();
+
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
 
       if (response == null) {
         mangaError = 'Manga library entry was not found. Please reload.';
@@ -909,6 +1142,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (_) {
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
       mangaError = 'Could not update your manga progress. Please try again.';
       notifyListeners();
       return false;
@@ -931,18 +1165,30 @@ class AppState extends ChangeNotifier {
       return false;
     }
 
+    final expectedUserId = userId;
+
     try {
-      await SupabaseService.client
+      final response = await SupabaseService.client
           .from('manga_library')
           .delete()
           .eq('manga_id', parsedId)
-          .eq('user_id', userId);
+          .eq('user_id', expectedUserId)
+          .select('id');
+
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
+
+      if (response.isEmpty) {
+        mangaError = 'Manga was not found in your library. Please reload.';
+        notifyListeners();
+        return false;
+      }
 
       _mangaLibraryEntriesById.remove(mangaId);
       mangaError = '';
       notifyListeners();
       return true;
     } catch (_) {
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
       mangaError = 'Could not remove this manga. Please try again.';
       notifyListeners();
       return false;
@@ -1698,6 +1944,8 @@ class AppState extends ChangeNotifier {
       return;
     }
 
+    final expectedUserId = userId;
+
     try {
       final response = await SupabaseService.client
           .from('anime_library')
@@ -1714,6 +1962,8 @@ class AppState extends ChangeNotifier {
           )
           .single();
 
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
+
       _watchlist.add(item.name);
       _libraryIdsByTitle[item.name] = item.id;
       _animeLibraryEntriesById[item.id] =
@@ -1721,35 +1971,55 @@ class AppState extends ChangeNotifier {
 
       animeError = '';
     } catch (_) {
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
       animeError = 'Could not add this anime to your library. Please try again.';
     }
 
-    notifyListeners();
+    if (_isCurrentLibraryUser(expectedUserId)) {
+      notifyListeners();
+    }
   }
 
   Future<void> removeFromWatchlist(String title) async {
     final mediaId = _libraryIdsByTitle[title];
     final animeId = int.tryParse(mediaId ?? '');
 
-    if (animeId == null || userId.isEmpty) return;
+    if (!SupabaseService.isInitialized ||
+        animeId == null ||
+        userId.isEmpty) {
+      animeError = 'Could not remove this anime. Please try again.';
+      notifyListeners();
+      return;
+    }
+
+    final expectedUserId = userId;
 
     try {
-      await SupabaseService.client
+      final response = await SupabaseService.client
           .from('anime_library')
           .delete()
           .eq('anime_id', animeId)
-          .eq('user_id', userId);
+          .eq('user_id', expectedUserId)
+          .select('id');
 
-      _watchlist.remove(title);
-      _libraryIdsByTitle.remove(title);
-      _animeLibraryEntriesById.remove(mediaId);
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
 
-      animeError = '';
+      if (response.isEmpty) {
+        animeError = 'Anime was not found in your library. Please reload.';
+      } else {
+        _watchlist.remove(title);
+        _libraryIdsByTitle.remove(title);
+        _animeLibraryEntriesById.remove(mediaId);
+        animeError = '';
+      }
     } catch (_) {
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
       animeError = 'Could not remove this anime. Please try again.';
     }
 
-    notifyListeners();
+    if (_isCurrentLibraryUser(expectedUserId)) {
+      notifyListeners();
+    }
   }
 
   Future<void> updateAnimeLibraryEntry({
@@ -1761,6 +2031,12 @@ class AppState extends ChangeNotifier {
     int? rewatchCount,
     int? priority,
     String? notes,
+    DateTime? startedAt,
+    DateTime? completedAt,
+    bool clearStartedAt = false,
+    bool clearCompletedAt = false,
+    bool clearTotalEpisodes = false,
+    bool clearPersonalRating = false,
   }) async {
     animeError = '';
 
@@ -1815,11 +2091,49 @@ class AppState extends ChangeNotifier {
     }
 
     final currentLibraryEntry = _animeLibraryEntriesById[animeId];
+
+    if ((startedAt != null && clearStartedAt) ||
+        (completedAt != null && clearCompletedAt)) {
+      animeError = 'Choose a date or clear it, not both.';
+      notifyListeners();
+      return;
+    }
+
+    final effectiveStartDate = clearStartedAt
+        ? null
+        : startedAt ??
+            DateTime.tryParse(
+              currentLibraryEntry?['started_at']?.toString() ?? '',
+            );
+    final effectiveCompletionDate = clearCompletedAt
+        ? null
+        : completedAt ??
+            DateTime.tryParse(
+              currentLibraryEntry?['completed_at']?.toString() ?? '',
+            );
+
+    if (effectiveStartDate != null &&
+        effectiveCompletionDate != null &&
+        effectiveStartDate.isAfter(effectiveCompletionDate)) {
+      animeError = 'Start date cannot be after completion date.';
+      notifyListeners();
+      return;
+    }
+
+    if ((clearTotalEpisodes && totalEpisodes != null) ||
+        (clearPersonalRating && personalRating != null)) {
+      animeError = 'Choose a value or clear it, not both.';
+      notifyListeners();
+      return;
+    }
+
     final currentTotal = currentLibraryEntry?['total_episodes'];
     final currentProgress = currentLibraryEntry?['episodes_watched'];
 
-    final effectiveTotal =
-        totalEpisodes ?? (currentTotal is int ? currentTotal : null);
+    final effectiveTotal = clearTotalEpisodes
+        ? null
+        : totalEpisodes ??
+            (currentTotal is num ? currentTotal.toInt() : null);
     final effectiveProgress =
         episodesWatched ?? (currentProgress is int ? currentProgress : 0);
 
@@ -1834,11 +2148,13 @@ class AppState extends ChangeNotifier {
     if (episodesWatched != null) {
       updates['episodes_watched'] = episodesWatched;
     }
-    if (totalEpisodes != null) {
-      updates['total_episodes'] = totalEpisodes;
+    if (totalEpisodes != null || clearTotalEpisodes) {
+      updates['total_episodes'] =
+          clearTotalEpisodes ? null : totalEpisodes;
     }
-    if (personalRating != null) {
-      updates['personal_rating'] = personalRating;
+    if (personalRating != null || clearPersonalRating) {
+      updates['personal_rating'] =
+          clearPersonalRating ? null : personalRating;
     }
     if (rewatchCount != null) updates['rewatch_count'] = rewatchCount;
     if (priority != null) updates['priority'] = priority;
@@ -1847,50 +2163,87 @@ class AppState extends ChangeNotifier {
     }
 
     final today = DateTime.now().toIso8601String().split('T').first;
-    var effectiveStatus =
-        status ?? currentLibraryEntry?['status']?.toString();
+    var effectiveStatus = resolveAnimeLibraryStatus(
+      currentStatus: currentLibraryEntry?['status']?.toString(),
+      requestedStatus: status,
+      progress: effectiveProgress,
+      total: effectiveTotal,
+      progressChanged: episodesWatched != null,
+      totalChanged: totalEpisodes != null || clearTotalEpisodes,
+    );
 
-    if (status == null && episodesWatched != null) {
-      if (effectiveTotal != null && effectiveProgress >= effectiveTotal) {
-        effectiveStatus = 'completed';
-      } else if (effectiveStatus == 'completed' &&
-          effectiveTotal != null &&
-          effectiveProgress < effectiveTotal) {
-        effectiveStatus = 'watching';
-      } else if (effectiveStatus == 'plan_to_watch') {
-        effectiveStatus = 'watching';
-      }
-      if (effectiveStatus != currentLibraryEntry?['status']) {
-        updates['status'] = effectiveStatus;
-      }
+    if (effectiveStatus != currentLibraryEntry?['status']) {
+      updates['status'] = effectiveStatus;
     }
 
-    if (effectiveStatus == 'watching' ||
-        effectiveStatus == 'completed') {
-      if (currentLibraryEntry?['started_at'] == null) {
+    final shouldUpdateAutomaticDates =
+        status != null ||
+        episodesWatched != null ||
+        effectiveStatus != currentLibraryEntry?['status'];
+
+    if (shouldUpdateAutomaticDates) {
+      if ((effectiveStatus == 'watching' ||
+              effectiveStatus == 'completed') &&
+          currentLibraryEntry?['started_at'] == null &&
+          currentLibraryEntry?['completed_at'] == null) {
         updates['started_at'] = today;
       }
+
+      if (effectiveStatus == 'completed') {
+        if (currentLibraryEntry?['completed_at'] == null) {
+          updates['completed_at'] = today;
+        }
+      } else if (status != null ||
+          effectiveStatus != currentLibraryEntry?['status']) {
+        updates['completed_at'] = null;
+      }
     }
 
-    if (effectiveStatus == 'completed') {
-      if (currentLibraryEntry?['completed_at'] == null) {
-        updates['completed_at'] = today;
-      }
-    } else if (status != null ||
-        effectiveStatus != currentLibraryEntry?['status']) {
-      updates['completed_at'] = null;
+    if (startedAt != null || clearStartedAt) {
+      updates['started_at'] =
+          clearStartedAt ? null : startedAt!.toIso8601String().split('T').first;
+    }
+    if (completedAt != null || clearCompletedAt) {
+      updates['completed_at'] = clearCompletedAt
+          ? null
+          : completedAt!.toIso8601String().split('T').first;
+    }
+
+    final savedStartDate = DateTime.tryParse(
+      (updates.containsKey('started_at')
+              ? updates['started_at']
+              : currentLibraryEntry?['started_at'])
+          ?.toString() ?? '',
+    );
+    final savedCompletionDate = DateTime.tryParse(
+      (updates.containsKey('completed_at')
+              ? updates['completed_at']
+              : currentLibraryEntry?['completed_at'])
+          ?.toString() ?? '',
+    );
+
+    if (savedStartDate != null &&
+        savedCompletionDate != null &&
+        savedStartDate.isAfter(savedCompletionDate)) {
+      animeError = 'Start date cannot be after completion date.';
+      notifyListeners();
+      return;
     }
 
     if (updates.isEmpty) return;
+
+    final expectedUserId = userId;
 
     try {
       final response = await SupabaseService.client
           .from('anime_library')
           .update(updates)
           .eq('anime_id', numericId)
-          .eq('user_id', userId)
+          .eq('user_id', expectedUserId)
           .select('id')
           .maybeSingle();
+
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
 
       if (response == null) {
         animeError = 'Anime not found in your library. Reload and try again.';
@@ -1903,10 +2256,13 @@ class AppState extends ChangeNotifier {
 
       animeError = '';
     } catch (_) {
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
       animeError = 'Could not update your anime progress. Please try again.';
     }
 
-    notifyListeners();
+    if (_isCurrentLibraryUser(expectedUserId)) {
+      notifyListeners();
+    }
   }
 
   Future<void> markEpisodeWatched({
@@ -1916,7 +2272,8 @@ class AppState extends ChangeNotifier {
     final entry = _animeLibraryEntriesById[animeId];
     final libraryId = entry?['id']?.toString();
 
-    if (libraryId == null || libraryId.isEmpty || userId.isEmpty) {
+    if (!SupabaseService.isInitialized ||
+        libraryId == null || libraryId.isEmpty || userId.isEmpty) {
       animeError = 'Add this anime to your library first.';
       notifyListeners();
       return;
@@ -1935,6 +2292,8 @@ class AppState extends ChangeNotifier {
       return;
     }
 
+    final expectedUserId = userId;
+
     try {
       animeError = '';
       await SupabaseService.client.from('anime_episode_history').upsert(
@@ -1945,6 +2304,8 @@ class AppState extends ChangeNotifier {
         onConflict: 'library_id,episode_number',
         ignoreDuplicates: true,
       );
+
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
 
       final currentProgress = entry?['episodes_watched'];
       final progress =
@@ -1960,6 +2321,7 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
     } catch (_) {
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
       animeError = 'Could not record this episode. Please try again.';
       notifyListeners();
     }
@@ -1988,7 +2350,8 @@ class AppState extends ChangeNotifier {
     final entry = _mangaLibraryEntriesById[mangaId];
     final libraryId = entry?['id']?.toString();
 
-    if (libraryId == null || libraryId.isEmpty || userId.isEmpty) {
+    if (!SupabaseService.isInitialized ||
+        libraryId == null || libraryId.isEmpty || userId.isEmpty) {
       mangaError = 'Add this manga to your library first.';
       notifyListeners();
       return;
@@ -2007,6 +2370,8 @@ class AppState extends ChangeNotifier {
       return;
     }
 
+    final expectedUserId = userId;
+
     try {
       mangaError = '';
       await SupabaseService.client.from('manga_chapter_history').upsert(
@@ -2017,6 +2382,8 @@ class AppState extends ChangeNotifier {
         onConflict: 'library_id,chapter_number',
         ignoreDuplicates: true,
       );
+
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
 
       final currentProgress = entry?['chapters_read'];
       final progress =
@@ -2032,6 +2399,7 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
     } catch (_) {
+      if (!_isCurrentLibraryUser(expectedUserId)) return;
       mangaError = 'Could not record this chapter. Please try again.';
       notifyListeners();
     }
@@ -2232,12 +2600,132 @@ class AppState extends ChangeNotifier {
     }
   }
 
+
+  Future<bool> uploadProfileAvatar({
+    required Uint8List bytes,
+    required String fileExtension,
+    required String contentType,
+  }) async {
+    authError = '';
+    final expectedUserId = userId;
+
+    if (!SupabaseService.isInitialized ||
+        expectedUserId.isEmpty ||
+        !_isCurrentLibraryUser(expectedUserId)) {
+      authError = 'Please sign in before uploading a profile picture.';
+      notifyListeners();
+      return false;
+    }
+
+    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      authError = 'Choose an image smaller than 5 MB.';
+      notifyListeners();
+      return false;
+    }
+
+    final extension = fileExtension.toLowerCase().replaceFirst('.', '');
+    const allowedTypes = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+    };
+
+    if (!allowedTypes.containsKey(extension) ||
+        allowedTypes[extension] != contentType.toLowerCase()) {
+      authError = 'Choose a JPG, PNG or WEBP image.';
+      notifyListeners();
+      return false;
+    }
+
+    final objectPath =
+        '$expectedUserId/${DateTime.now().microsecondsSinceEpoch}.$extension';
+    final storage = SupabaseService.client.storage.from('profile-avatars');
+
+    try {
+      await storage.uploadBinary(
+        objectPath,
+        bytes,
+        fileOptions: FileOptions(
+          contentType: contentType.toLowerCase(),
+          upsert: false,
+        ),
+      );
+
+      if (!_isCurrentLibraryUser(expectedUserId)) {
+        try {
+          await storage.remove([objectPath]);
+        } catch (_) {
+          // Best-effort cleanup after an account switch.
+        }
+        return false;
+      }
+
+      final publicUrl = storage.getPublicUrl(objectPath);
+      final updated = await SupabaseService.client
+          .from('profiles')
+          .update({'avatar_url': publicUrl})
+          .eq('id', expectedUserId)
+          .select('id, username, display_name, bio, avatar_url, is_profile_complete')
+          .single();
+
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
+
+      _applyUser(Map<String, dynamic>.from(updated));
+      authError = '';
+      notifyListeners();
+      return true;
+    } catch (_) {
+      if (_isCurrentLibraryUser(expectedUserId)) {
+        authError = 'Could not upload your profile picture. Please try again.';
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
+  Future<bool> removeProfileAvatar() async {
+    authError = '';
+    final expectedUserId = userId;
+
+    if (!SupabaseService.isInitialized ||
+        expectedUserId.isEmpty ||
+        !_isCurrentLibraryUser(expectedUserId)) {
+      authError = 'Please sign in before editing your profile.';
+      notifyListeners();
+      return false;
+    }
+
+    try {
+      final updated = await SupabaseService.client
+          .from('profiles')
+          .update({'avatar_url': null})
+          .eq('id', expectedUserId)
+          .select('id, username, display_name, bio, avatar_url, is_profile_complete')
+          .single();
+
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
+
+      _applyUser(Map<String, dynamic>.from(updated));
+      authError = '';
+      notifyListeners();
+      return true;
+    } catch (_) {
+      if (_isCurrentLibraryUser(expectedUserId)) {
+        authError = 'Could not remove your profile picture. Please try again.';
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
   Future<bool> updateProfile({
     required String newUsername,
     required String newDisplayName,
     required String newBio,
   }) async {
     authError = '';
+    final expectedUserId = userId;
 
     final normalizedUsername = newUsername.trim().toLowerCase();
     final normalizedDisplayName = newDisplayName.trim();
@@ -2262,7 +2750,9 @@ class AppState extends ChangeNotifier {
       return false;
     }
 
-    if (!SupabaseService.isInitialized || userId.isEmpty) {
+    if (!SupabaseService.isInitialized ||
+        expectedUserId.isEmpty ||
+        !_isCurrentLibraryUser(expectedUserId)) {
       authError = 'Please sign in before editing your profile.';
       notifyListeners();
       return false;
@@ -2278,15 +2768,18 @@ class AppState extends ChangeNotifier {
                 : normalizedDisplayName,
             'bio': normalizedBio,
           })
-          .eq('id', userId)
-          .select('id, username, display_name, bio, avatar_url')
+          .eq('id', expectedUserId)
+          .select('id, username, display_name, bio, avatar_url, is_profile_complete')
           .single();
+
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
 
       _applyUser(Map<String, dynamic>.from(updated));
       authError = '';
       notifyListeners();
       return true;
     } catch (error) {
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
       final message = error.toString();
 
       if (message.contains('23505') ||
@@ -2406,6 +2899,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    _googleSignInPending = false;
     await _stopSocialRealtime();
     _socket?.disconnect();
     _socket?.dispose();
@@ -2453,6 +2947,7 @@ class AppState extends ChangeNotifier {
     handle = '@animefriend';
     bio = '';
     avatarUrl = null;
+    isProfileComplete = true;
 
     authError = legacySessionError;
     authMessage = '';
@@ -2496,6 +2991,8 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     unawaited(_fcmTokenSubscription?.cancel());
+    unawaited(_authStateSubscription?.cancel());
+    _authStateSubscription = null;
     _fcmTokenSubscription = null;
     unawaited(_stopSocialRealtime());
     _socket?.dispose();

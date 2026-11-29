@@ -4,6 +4,7 @@ import '../../../../app/app_colors.dart';
 import '../../../../app/app_typography.dart';
 import '../../../../core/state/app_state_scope.dart';
 import '../../../../core/widgets/af_button.dart';
+import '../widgets/avatar_picker.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key});
@@ -16,6 +17,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final _usernameController = TextEditingController();
   final _displayNameController = TextEditingController();
   final _bioController = TextEditingController();
+  AvatarSelection? _avatarSelection;
+  bool _removeAvatar = false;
   bool _saving = false;
   bool _initialValuesLoaded = false;
 
@@ -39,12 +42,51 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     super.dispose();
   }
 
+  Future<bool> _saveAvatar(dynamic state) async {
+    if (_avatarSelection != null) {
+      if (_avatarSelection!.isCharacter) {
+        final result = await state.setProfileAvatarUrl(
+          _avatarSelection!.imageUrl!,
+        );
+        return result == true;
+      }
+
+      final extension =
+          _avatarSelection!.fileName!.split('.').last.toLowerCase();
+
+      const contentTypes = {
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'png': 'image/png',
+        'webp': 'image/webp',
+      };
+
+      final contentType = contentTypes[extension];
+      if (contentType == null) return false;
+
+      final result = await state.uploadProfileAvatar(
+        bytes: _avatarSelection!.bytes!,
+        fileExtension: extension,
+        contentType: contentType,
+      );
+      return result == true;
+    }
+
+    if (_removeAvatar) {
+      final result = await state.removeProfileAvatar();
+      return result == true;
+    }
+
+    return true;
+  }
+
   Future<void> _save() async {
+    if (_saving) return;
+
     final state = AppStateScope.of(context);
     final username = _usernameController.text.trim().toLowerCase();
 
     if (!RegExp(r'^[a-z0-9_]{3,24}$').hasMatch(username)) {
-      setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -57,6 +99,27 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
     setState(() => _saving = true);
 
+    // Save the avatar before updating the username. The username update can
+    // complete the profile and cause this screen to be removed from the tree.
+    final avatarSuccess = await _saveAvatar(state);
+
+    if (!mounted) return;
+
+    if (!avatarSuccess) {
+      setState(() => _saving = false);
+      final message = state.authError;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            message.isEmpty
+                ? 'Could not update your profile picture. Please try again.'
+                : 'Could not update your profile picture. $message',
+          ),
+        ),
+      );
+      return;
+    }
+
     final success = await state.updateProfile(
       newUsername: username,
       newDisplayName: _displayNameController.text,
@@ -64,13 +127,22 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     );
 
     if (!mounted) return;
-    setState(() => _saving = false);
 
-    if (!success && state.authError.isNotEmpty) {
+    if (!success) {
+      setState(() => _saving = false);
+      final message = state.authError;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(state.authError)),
+        SnackBar(
+          content: Text(
+            message.isEmpty ? 'Could not save your profile.' : message,
+          ),
+        ),
       );
+      return;
     }
+
+    // Successful profile completion may navigate away from this screen.
+    // Avoid calling setState here because it may already be unmounted.
   }
 
   @override
@@ -88,27 +160,18 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 20),
-                  if (state.avatarUrl != null &&
-                      state.avatarUrl!.isNotEmpty)
-                    Center(
-                      child: CircleAvatar(
-                        radius: 42,
-                        backgroundColor: AppColors.surfaceElevated,
-                        backgroundImage: NetworkImage(state.avatarUrl!),
-                      ),
-                    )
-                  else
-                    const Center(
-                      child: CircleAvatar(
-                        radius: 42,
-                        backgroundColor: AppColors.surfaceElevated,
-                        child: Icon(
-                          Icons.person_outline,
-                          size: 42,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
+                  AvatarPicker(
+                    initialUrl: state.avatarUrl,
+                    onChanged: (selection) {
+                      _avatarSelection = selection;
+                      _removeAvatar = false;
+                    },
+                    onRemove: () {
+                      _avatarSelection = null;
+                      _removeAvatar = true;
+                    },
+                    size: 84,
+                  ),
                   const SizedBox(height: 24),
                   Text(
                     'Make it yours',

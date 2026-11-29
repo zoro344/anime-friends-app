@@ -1,6 +1,4 @@
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/app_colors.dart';
 import '../../../../app/app_typography.dart';
@@ -10,6 +8,7 @@ import '../../../../core/widgets/af_card.dart';
 import '../../../../core/widgets/section_title.dart';
 import '../../../friends/presentation/screens/friends_screen.dart';
 import '../../../library/presentation/screens/library_screen.dart';
+import '../widgets/avatar_picker.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -500,8 +499,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   late final TextEditingController bioController;
 
   bool _isSaving = false;
-  XFile? _selectedAvatar;
-  Uint8List? _selectedAvatarBytes;
+  AvatarSelection? _avatarSelection;
   bool _removeAvatar = false;
 
 
@@ -521,86 +519,17 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   }
 
 
-  Future<void> _pickAvatar() async {
-    try {
-      final picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 85,
-      );
-
-      if (picked == null || !mounted) return;
-
-      final bytes = await picked.readAsBytes();
-      if (bytes.length > 5 * 1024 * 1024) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Choose an image smaller than 5 MB.')),
-        );
-        return;
-      }
-
-      setState(() {
-        _selectedAvatar = picked;
-        _selectedAvatarBytes = bytes;
-        _removeAvatar = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not select that image.')),
-      );
-    }
-  }
-
-  Widget _buildAvatarPreview() {
-    Widget image;
-
-    if (_selectedAvatarBytes != null) {
-      image = Image.memory(
-        _selectedAvatarBytes!,
-        width: 76,
-        height: 76,
-        fit: BoxFit.cover,
-      );
-    } else {
-      final currentUrl = widget.appState.avatarUrl as String?;
-      if (!_removeAvatar && currentUrl != null && currentUrl.isNotEmpty) {
-        image = Image.network(
-          currentUrl,
-          width: 76,
-          height: 76,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const Icon(
-            Icons.person,
-            size: 38,
-            color: AppColors.textSecondary,
-          ),
-        );
-      } else {
-        image = const Icon(
-          Icons.person,
-          size: 38,
-          color: AppColors.textSecondary,
-        );
-      }
-    }
-
-    return ClipOval(
-      child: Container(
-        width: 76,
-        height: 76,
-        color: AppColors.surface,
-        alignment: Alignment.center,
-        child: image,
-      ),
-    );
-  }
-
   Future<bool> _saveAvatar() async {
-    if (_selectedAvatarBytes != null && _selectedAvatar != null) {
+    if (_avatarSelection != null) {
+      if (_avatarSelection!.isCharacter) {
+        final result = await widget.appState.setProfileAvatarUrl(
+          _avatarSelection!.imageUrl!,
+        );
+        return result == true;
+      }
+
       final extension =
-          _selectedAvatar!.name.split('.').last.toLowerCase();
+          _avatarSelection!.fileName!.split('.').last.toLowerCase();
 
       const contentTypes = {
         'jpg': 'image/jpeg',
@@ -610,13 +539,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       };
 
       final contentType = contentTypes[extension];
-      if (contentType == null) {
-        widget.appState.authError = 'Choose a JPG, PNG or WEBP image.';
-        return false;
-      }
+      if (contentType == null) return false;
 
       final result = await widget.appState.uploadProfileAvatar(
-        bytes: _selectedAvatarBytes!,
+        bytes: _avatarSelection!.bytes!,
         fileExtension: extension,
         contentType: contentType,
       );
@@ -709,41 +635,17 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              _buildAvatarPreview(),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Profile picture',
-                      style: AppTypography.label.copyWith(
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _isSaving ? null : _pickAvatar,
-                      icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('Choose photo'),
-                    ),
-                    TextButton(
-                      onPressed: _isSaving
-                          ? null
-                          : () {
-                              setState(() {
-                                _selectedAvatar = null;
-                                _selectedAvatarBytes = null;
-                                _removeAvatar = true;
-                              });
-                            },
-                      child: const Text('Remove photo'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          AvatarPicker(
+            initialUrl: widget.appState.avatarUrl as String?,
+            onChanged: (selection) {
+              _avatarSelection = selection;
+              _removeAvatar = false;
+            },
+            onRemove: () {
+              _avatarSelection = null;
+              _removeAvatar = true;
+            },
+            size: 76,
           ),
           const SizedBox(height: 16),
           TextField(

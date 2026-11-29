@@ -2684,6 +2684,51 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<bool> setProfileAvatarUrl(String imageUrl) async {
+    authError = '';
+    final expectedUserId = userId;
+
+    if (!SupabaseService.isInitialized ||
+        expectedUserId.isEmpty ||
+        !_isCurrentLibraryUser(expectedUserId)) {
+      authError = 'Please sign in before editing your profile.';
+      notifyListeners();
+      return false;
+    }
+
+    final uri = Uri.tryParse(imageUrl);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !uri.host.endsWith('.anilist.co') ||
+        !uri.path.startsWith('/file/anilistcdn/character/')) {
+      authError = 'Choose a valid AniList character portrait.';
+      notifyListeners();
+      return false;
+    }
+
+    try {
+      final updated = await SupabaseService.client
+          .from('profiles')
+          .update({'avatar_url': uri.toString()})
+          .eq('id', expectedUserId)
+          .select('id, username, display_name, bio, avatar_url, is_profile_complete')
+          .single();
+
+      if (!_isCurrentLibraryUser(expectedUserId)) return false;
+
+      _applyUser(Map<String, dynamic>.from(updated));
+      authError = '';
+      notifyListeners();
+      return true;
+    } catch (_) {
+      if (_isCurrentLibraryUser(expectedUserId)) {
+        authError = 'Could not update your character avatar. Please try again.';
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
   Future<bool> removeProfileAvatar() async {
     authError = '';
     final expectedUserId = userId;

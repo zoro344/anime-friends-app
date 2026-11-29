@@ -206,7 +206,8 @@ class _FeedScreenState extends State<FeedScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const AFAvatar(
+                AFAvatar(
+                  imageUrl: AppStateScope.of(context).avatarUrl,
                   label: 'You',
                   radius: 21,
                 ),
@@ -268,6 +269,7 @@ class _FeedScreenState extends State<FeedScreen> {
             Row(
               children: [
                 AFAvatar(
+                  imageUrl: post.avatarUrl,
                   label: post.user,
                   radius: 20,
                 ),

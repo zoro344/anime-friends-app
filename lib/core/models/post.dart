@@ -8,6 +8,7 @@ class Post {
   final bool liked;
   final String? userId;
   final String? imageUrl;
+  final String? avatarUrl;
 
   const Post({
     required this.id,
@@ -19,6 +20,7 @@ class Post {
     this.liked = false,
     this.userId,
     this.imageUrl,
+    this.avatarUrl,
   });
 
   factory Post.fromJson(Map<String, dynamic> json) {
@@ -33,6 +35,7 @@ class Post {
       liked: (json['myVote'] as num?)?.toInt() == 1,
       userId: json['userId']?.toString(),
       imageUrl: json['imageUrl']?.toString(),
+      avatarUrl: json['avatarUrl']?.toString(),
     );
   }
 
@@ -51,6 +54,7 @@ class Post {
       liked: json['liked'] == true,
       userId: json['user_id']?.toString(),
       imageUrl: json['image_url']?.toString(),
+      avatarUrl: json['avatar_url']?.toString(),
     );
   }
 
@@ -73,6 +77,7 @@ class Post {
     bool? liked,
     String? userId,
     String? imageUrl,
+    String? avatarUrl,
   }) {
     return Post(
       id: id ?? this.id,
@@ -84,6 +89,7 @@ class Post {
       liked: liked ?? this.liked,
       userId: userId ?? this.userId,
       imageUrl: imageUrl ?? this.imageUrl,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
     );
   }
 }

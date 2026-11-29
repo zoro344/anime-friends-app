@@ -195,6 +195,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                         clipBehavior: Clip.none,
                         children: [
                           AFAvatar(
+                            imageUrl: chat.avatarUrl,
                             label: chat.name,
                             radius: 25,
                           ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/app_colors.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/state/app_state_scope.dart';
+import '../../../../core/widgets/af_avatar.dart';
 
 class ChatThreadScreen extends StatefulWidget {
   const ChatThreadScreen({
@@ -136,25 +137,49 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                             alignment: mine
                                 ? Alignment.centerRight
                                 : Alignment.centerLeft,
-                            child: Container(
-                              constraints: const BoxConstraints(maxWidth: 300),
-                              margin: const EdgeInsets.only(bottom: 9),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: mine
-                                    ? AppColors.surfaceElevated
-                                    : AppColors.surface,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Text(
-                                '${message['text'] ?? ''}',
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                ),
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 9),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  if (!mine) ...[
+                                    AFAvatar(
+                                      imageUrl: message['avatarUrl']?.toString(),
+                                      label: widget.username,
+                                      radius: 15,
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  Container(
+                                    constraints: const BoxConstraints(maxWidth: 260),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: mine
+                                          ? AppColors.surfaceElevated
+                                          : AppColors.surface,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: AppColors.border),
+                                    ),
+                                    child: Text(
+                                      '${message['text'] ?? ''}',
+                                      style: const TextStyle(
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  if (mine) ...[
+                                    const SizedBox(width: 8),
+                                    AFAvatar(
+                                      imageUrl: message['avatarUrl']?.toString(),
+                                      label: 'You',
+                                      radius: 15,
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           );

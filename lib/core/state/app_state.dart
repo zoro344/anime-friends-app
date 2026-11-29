@@ -1221,8 +1221,8 @@ class AppState extends ChangeNotifier {
           .from('conversations')
           .select(
             'id,user_one_id,user_two_id,'
-            'user_one:profiles!conversations_user_one_id_fkey(id,username),'
-            'user_two:profiles!conversations_user_two_id_fkey(id,username)',
+            'user_one:profiles!conversations_user_one_id_fkey(id,username,avatar_url),'
+            'user_two:profiles!conversations_user_two_id_fkey(id,username,avatar_url)',
           )
           .or('user_one_id.eq.$currentId,user_two_id.eq.$currentId')
           .order('created_at', ascending: false);
@@ -1260,6 +1260,7 @@ class AppState extends ChangeNotifier {
           Conversation(
             userId: '${otherUser['id'] ?? ''}',
             name: '${otherUser['username'] ?? 'Friend'}',
+      avatarUrl: otherUser['avatar_url']?.toString(),
             message: '${lastMessage?['body'] ?? 'Start a conversation'}',
             time: createdAt == null
                 ? ''
@@ -2864,6 +2865,19 @@ class AppState extends ChangeNotifier {
       final client = SupabaseService.client;
       final conversationId =
           await _getOrCreateConversationId(otherUserId);
+      final currentId = SupabaseService.currentUser?.id ?? userId;
+      String? otherAvatarUrl;
+      try {
+        final otherProfile = await client
+            .from('profiles')
+            .select('avatar_url')
+            .eq('id', otherUserId)
+            .maybeSingle();
+        otherAvatarUrl = otherProfile?['avatar_url']?.toString();
+      } catch (_) {
+        // Avatar loading must not prevent messages from loading.
+        otherAvatarUrl = null;
+      }
 
       final response = await client
           .from('messages')
@@ -2877,6 +2891,9 @@ class AppState extends ChangeNotifier {
         return {
           'id': message['id'],
           'fromUserId': message['sender_id'],
+          'avatarUrl': message['sender_id'] == currentId
+              ? avatarUrl
+              : otherAvatarUrl,
           'text': message['body'],
           'createdAt': message['created_at'],
           'readAt': message['read_at'],

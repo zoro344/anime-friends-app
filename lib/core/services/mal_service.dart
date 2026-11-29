@@ -123,7 +123,7 @@ class MalService {
         'Could not connect to MyAnimeList. Check your internet connection.',
       );
     }
-    throw Exception('Could not load anime from MyAnimeList.');
+    throw Exception('Could not load anime from MyAnimeList (HTTP ${status ?? 'unknown'}, ${error.type.name}).');
   }
 
   Future<List<AnimeItem>> getPopularAnime() {

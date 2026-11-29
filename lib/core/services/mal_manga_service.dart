@@ -134,7 +134,7 @@ class MalMangaService {
       );
     }
 
-    throw Exception('Could not load manga from MyAnimeList.');
+    throw Exception('Could not load manga from MyAnimeList (HTTP ${status ?? 'unknown'}, ${error.type.name}).');
   }
 
   Future<List<MangaItem>> getPopularManga() {

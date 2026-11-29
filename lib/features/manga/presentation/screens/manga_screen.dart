@@ -486,7 +486,7 @@ class _MangaScreenState extends State<MangaScreen> {
                       _mangaCategories[_selectedMangaCategory] == 'Popular'
                           ? 'Popular manga'
                           : 'Top ranked manga',
-                      const _teal,
+                      _teal,
                     ),
                     const SizedBox(height: 12),
                     if (_selectedMangaCategory == 0 && _loadingPopular)
@@ -905,7 +905,7 @@ class _MangaPoster extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: const AppColors.surfaceElevated,
+        color: AppColors.surfaceElevated,
         borderRadius: BorderRadius.circular(11),
       ),
       clipBehavior: Clip.antiAlias,

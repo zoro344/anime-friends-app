@@ -1551,7 +1551,7 @@ class _AnimePoster extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: const AppColors.surfaceElevated,
+        color: AppColors.surfaceElevated,
         borderRadius: BorderRadius.circular(11),
       ),
       clipBehavior: Clip.antiAlias,

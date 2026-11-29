@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../../app/app_colors.dart';
 import 'package:share_plus/share_plus.dart';
 import '../widgets/anime_reviews_section.dart';
 
@@ -9,13 +10,13 @@ import '../../../../core/services/anilist_airing_service.dart';
 import '../../../../core/services/mal_service.dart';
 import '../../../../core/state/app_state_scope.dart';
 
-const _purple = Color(0xFF9B6DFF);
-const _blue = Color(0xFF579BFF);
-const _pink = Color(0xFFFF70B8);
-const _teal = Color(0xFF48DCC5);
+const _purple = AppColors.primary;
+const _blue = AppColors.secondary;
+const _pink = AppColors.primary;
+const _teal = AppColors.secondary;
 const _orange = Color(0xFFFFB45E);
-const _background = Color(0xFF08060D);
-const _surface = Color(0xFF171220);
+const _background = AppColors.background;
+const _surface = AppColors.surface;
 
 class AnimeScreen extends StatefulWidget {
   const AnimeScreen({super.key});
@@ -864,9 +865,9 @@ class _AnimeScreenState extends State<AnimeScreen> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Color(0x2208060D),
-                        Color(0x6608060D),
-                        Color(0xF508060D),
+                        Color(0x22090909),
+                        Color(0x66090909),
+                        Color(0xF5090909),
                       ],
                       stops: [0.0, 0.38, 1.0],
                     ),
@@ -922,7 +923,7 @@ class _AnimeScreenState extends State<AnimeScreen> {
                       const Text(
                         'YOUR NEXT OBSESSION STARTS HERE',
                         style: TextStyle(
-                          color: Color(0xFFFFA7D0),
+                          color: _teal,
                           fontSize: 9,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 1.25,
@@ -1209,7 +1210,7 @@ class _AnimeGridCard extends StatelessWidget {
                         anime.coverUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const ColoredBox(
-                          color: Color(0xFF292033),
+                          color: AppColors.surfaceElevated,
                           child: Icon(
                             Icons.broken_image_outlined,
                             color: Colors.white38,
@@ -1219,7 +1220,7 @@ class _AnimeGridCard extends StatelessWidget {
                       )
                     else
                       const ColoredBox(
-                        color: Color(0xFF292033),
+                        color: AppColors.surfaceElevated,
                         child: Icon(
                           Icons.movie_outlined,
                           color: Colors.white38,
@@ -1252,7 +1253,7 @@ class _AnimeGridCard extends StatelessWidget {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xE6100D17),
+                            color: const Color(0xE61C1C1C),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: _orange.withValues(alpha: 0.35),
@@ -1284,7 +1285,7 @@ class _AnimeGridCard extends StatelessWidget {
                       top: 7,
                       right: 7,
                       child: Material(
-                        color: const Color(0xD9100D17),
+                        color: const Color(0xD91C1C1C),
                         shape: const CircleBorder(),
                         child: IconButton(
                           visualDensity: VisualDensity.compact,
@@ -1550,7 +1551,7 @@ class _AnimePoster extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: const Color(0xFF292033),
+        color: const AppColors.surfaceElevated,
         borderRadius: BorderRadius.circular(11),
       ),
       clipBehavior: Clip.antiAlias,

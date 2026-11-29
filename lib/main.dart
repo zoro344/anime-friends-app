@@ -5,11 +5,10 @@ import 'core/services/supabase_service.dart';
 import 'core/services/fcm_service.dart';
 import 'core/state/app_state.dart';
 import 'core/state/app_state_scope.dart';
-import 'features/anime/presentation/screens/anime_screen.dart';
 import 'features/auth/presentation/screens/auth_screen.dart';
 import 'features/chats/presentation/screens/chats_screen.dart';
 import 'features/feed/presentation/screens/feed_screen.dart';
-import 'features/manga/presentation/screens/manga_screen.dart';
+import 'features/anime/presentation/screens/anime_hub_screen.dart';
 import 'features/news/presentation/screens/news_screen.dart';
 import 'features/notifications/presentation/screens/notifications_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
@@ -119,16 +118,14 @@ class _MainScreenState extends State<MainScreen> {
 
   static const List<Widget> _pages = [
     FeedScreen(),
-    AnimeScreen(),
-    MangaScreen(),
+    AnimeHubScreen(),
     WatchScreen(),
     ChatsScreen(),
     ProfileScreen(),
   ];
   static const List<String> _titles = [
     'Anime Friends',
-    'Discover Anime',
-    'Discover Manga',
+    'Discover Anime & Manga',
     'Watch Together',
     'Messages',
     'Your Profile',
@@ -149,8 +146,8 @@ class _MainScreenState extends State<MainScreen> {
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   colors: [
-                    Color(0xFF8B5CF6),
-                    Color(0xFF38BDF8),
+                    Color(0xFF22D3EE),
+                    Color(0xFF14B8A6),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(11),
@@ -244,11 +241,6 @@ class _MainScreenState extends State<MainScreen> {
             icon: Icon(Icons.explore_outlined),
             selectedIcon: Icon(Icons.explore),
             label: 'Anime',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
-            label: 'Manga',
           ),
           NavigationDestination(
             icon: Icon(Icons.play_circle_outline),

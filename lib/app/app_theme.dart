@@ -169,7 +169,7 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.background,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: const Color(0xFF39275B),
+        indicatorColor: const Color(0xFF123B40),
         elevation: 0,
         height: 68,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -208,7 +208,7 @@ class AppTheme {
       // Chips and category filters.
       chipTheme: base.chipTheme.copyWith(
         backgroundColor: AppColors.surface,
-        selectedColor: const Color(0xFF39275B),
+        selectedColor: const Color(0xFF123B40),
         disabledColor: AppColors.surfaceElevated,
         side: const BorderSide(
           color: AppColors.border,

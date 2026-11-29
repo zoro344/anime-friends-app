@@ -159,13 +159,13 @@ class _FeedScreenState extends State<FeedScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFF211832),
-            Color(0xFF15111F),
-            Color(0xFF15111F),
+            Color(0xFF102329),
+            Color(0xFF151515),
+            Color(0xFF151515),
           ],
         ),
         border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.28),
+          color: AppColors.primary.withValues(alpha: 0.34),
         ),
       ),
       child: Padding(
@@ -247,10 +247,10 @@ class _FeedScreenState extends State<FeedScreen> {
         post.userId != null && post.userId == appState.userId;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(21),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
         boxShadow: [
           BoxShadow(
@@ -261,7 +261,7 @@ class _FeedScreenState extends State<FeedScreen> {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        padding: const EdgeInsets.fromLTRB(15, 15, 15, 11),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -269,7 +269,7 @@ class _FeedScreenState extends State<FeedScreen> {
               children: [
                 AFAvatar(
                   label: post.user,
-                  radius: 22,
+                  radius: 20,
                 ),
                 const SizedBox(width: 11),
                 Expanded(
@@ -357,7 +357,7 @@ class _FeedScreenState extends State<FeedScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: 17),
+            const SizedBox(height: 14),
             Text(
               post.text,
               style: const TextStyle(
@@ -366,7 +366,7 @@ class _FeedScreenState extends State<FeedScreen> {
                 height: 1.55,
               ),
             ),
-            const SizedBox(height: 17),
+            const SizedBox(height: 14),
             Container(
               height: 1,
               color: AppColors.divider,
@@ -384,7 +384,7 @@ class _FeedScreenState extends State<FeedScreen> {
                   tooltip: post.liked ? 'Unlike' : 'Like',
                   onTap: () => appState.toggleLike(post.id),
                 ),
-                const SizedBox(width: 20),
+                const SizedBox(width: 16),
                 _PostAction(
                   icon: Icons.mode_comment_outlined,
                   label: '${post.comments}',

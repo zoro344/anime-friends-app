@@ -1,16 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../../app/app_colors.dart';
 
 import '../../../../core/models/manga_item.dart';
 import '../../../../core/services/mal_manga_service.dart';
 import '../../../../core/state/app_state_scope.dart';
 
-const _purple = Color(0xFF9B6DFF);
-const _blue = Color(0xFF579BFF);
+const _purple = AppColors.primary;
+const _blue = AppColors.secondary;
 const _orange = Color(0xFFFFB45E);
-const _background = Color(0xFF08060D);
-const _surface = Color(0xFF171220);
+const _background = AppColors.background;
+const _surface = AppColors.surface;
+const _teal = AppColors.secondary;
 
 class MangaScreen extends StatefulWidget {
   const MangaScreen({super.key});
@@ -484,7 +486,7 @@ class _MangaScreenState extends State<MangaScreen> {
                       _mangaCategories[_selectedMangaCategory] == 'Popular'
                           ? 'Popular manga'
                           : 'Top ranked manga',
-                      const Color(0xFFFF70B8),
+                      const _teal,
                     ),
                     const SizedBox(height: 12),
                     if (_selectedMangaCategory == 0 && _loadingPopular)
@@ -567,9 +569,9 @@ class _MangaScreenState extends State<MangaScreen> {
                       begin: Alignment.centerRight,
                       end: Alignment.centerLeft,
                       colors: [
-                        Color(0xCC08060D),
-                        Color(0x9908060D),
-                        Color(0x3308060D),
+                        Color(0xCC090909),
+                        Color(0x99090909),
+                        Color(0x33090909),
                       ],
                     ),
                   ),
@@ -583,7 +585,7 @@ class _MangaScreenState extends State<MangaScreen> {
                       const Text(
                         'FEATURED MANGA',
                         style: TextStyle(
-                          color: Color(0xFFFF70B8),
+                          color: _teal,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 1.5,
@@ -775,7 +777,7 @@ class _MangaGridCard extends StatelessWidget {
                   children: [
                     manga.coverUrl.isEmpty
                         ? const ColoredBox(
-                            color: Color(0xFF292033),
+                            color: AppColors.surfaceElevated,
                             child: Center(
                               child: Icon(
                                 Icons.menu_book_outlined,
@@ -788,7 +790,7 @@ class _MangaGridCard extends StatelessWidget {
                             manga.coverUrl,
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => const ColoredBox(
-                              color: Color(0xFF292033),
+                              color: AppColors.surfaceElevated,
                               child: Center(
                                 child: Icon(
                                   Icons.broken_image_outlined,
@@ -839,7 +841,7 @@ class _MangaGridCard extends StatelessWidget {
                             end: Alignment.bottomCenter,
                             colors: [
                               Colors.transparent,
-                              Color(0xAA08060D),
+                              Color(0xAA090909),
                             ],
                           ),
                         ),
@@ -903,7 +905,7 @@ class _MangaPoster extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: const Color(0xFF292033),
+        color: const AppColors.surfaceElevated,
         borderRadius: BorderRadius.circular(11),
       ),
       clipBehavior: Clip.antiAlias,

@@ -307,6 +307,7 @@ class _PostCommentsSheetState extends State<PostCommentsSheet> {
                     icon: const Icon(Icons.reply, size: 15),
                     label: const Text('Reply'),
                     style: TextButton.styleFrom(
+        foregroundColor: AppColors.primary,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 4,
                         vertical: 2,
@@ -454,13 +455,13 @@ class _PostCommentsSheetState extends State<PostCommentsSheet> {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
+                      color: AppColors.primary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       '${comments.length}',
                       style: const TextStyle(
-                        color: AppColors.textSecondary,
+                        color: AppColors.primary,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -523,7 +524,9 @@ class _PostCommentsSheetState extends State<PostCommentsSheet> {
             Expanded(
               child: _loading
                   ? const Center(
-                      child: CircularProgressIndicator(),
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
                     )
                   : rootComments.isEmpty && orphanedReplies.isEmpty
                       ? Center(
@@ -687,7 +690,7 @@ class _PostCommentsSheetState extends State<PostCommentsSheet> {
                     child: FilledButton(
                       onPressed: _sending ? null : _sendComment,
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.textPrimary,
+                        backgroundColor: AppColors.primary,
                         foregroundColor: AppColors.background,
                         padding: EdgeInsets.zero,
                         shape: const CircleBorder(),

@@ -429,7 +429,7 @@ class _AnimeReviewsSectionState
               ),
               TextButton.icon(
                 onPressed: _loadReviews,
-                icon: const Icon(Icons.refresh),
+                icon: Icon(Icons.refresh),
                 label: const Text('Retry'),
               ),
             ],

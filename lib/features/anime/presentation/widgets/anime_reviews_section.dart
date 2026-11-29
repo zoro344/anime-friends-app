@@ -463,9 +463,9 @@ class _AnimeReviewsSectionState
               ),
             )
           else
-            const Text(
+            Text(
               'Sign in to rate and review this ${widget.isManga ? 'manga' : 'anime'}.',
-              style: TextStyle(color: Colors.white54),
+              style: const TextStyle(color: Colors.white54),
             ),
 
           if (_saving)

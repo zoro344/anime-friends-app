@@ -9,6 +9,7 @@ import '../../../../core/widgets/section_title.dart';
 import '../../../friends/presentation/screens/friends_screen.dart';
 import '../../../library/presentation/screens/library_screen.dart';
 import '../widgets/avatar_picker.dart';
+import 'settings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -102,6 +103,17 @@ class ProfileScreen extends StatelessWidget {
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => const FriendsScreen(),
+            ),
+          ),
+        ),
+        const SizedBox(height: 9),
+        _ProfileActionTile(
+          icon: Icons.settings_outlined,
+          title: 'Settings',
+          subtitle: 'Manage app preferences and extensions',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const SettingsScreen(),
             ),
           ),
         ),

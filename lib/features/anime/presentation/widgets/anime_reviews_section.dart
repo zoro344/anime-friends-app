@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
+import '../../../../app/app_colors.dart';
 
 import '../../data/anime_review_service.dart';
 
-const _reviewPurple = Color(0xFF9B6DFF);
-const _reviewOrange = Color(0xFFFFB45E);
-const _reviewSurface = Color(0xFF211A2D);
+const _reviewPurple = AppColors.primary;
+const _reviewOrange = AppColors.accentOrange;
+const _reviewSurface = AppColors.surfaceElevated;
 
 class AnimeReviewsSection extends StatefulWidget {
   const AnimeReviewsSection({
     super.key,
     required this.animeId,
+    this.isManga = false,
     required this.isAuthenticated,
     required this.currentUserId,
   });
 
   final int animeId;
+  final bool isManga;
   final bool isAuthenticated;
   final String currentUserId;
 
@@ -64,7 +67,7 @@ class _AnimeReviewsSectionState
     if (widget.animeId <= 0) {
       setState(() {
         _loading = false;
-        _error = 'Invalid anime ID.';
+        _error = 'Invalid ${widget.isManga ? 'manga' : 'anime'} ID.';
       });
       return;
     }
@@ -75,7 +78,10 @@ class _AnimeReviewsSectionState
     });
 
     try {
-      final reviews = await _service.getReviews(widget.animeId);
+      final reviews = await _service.getReviews(
+        widget.animeId,
+        isManga: widget.isManga,
+      );
 
       if (!mounted) return;
 
@@ -167,7 +173,7 @@ class _AnimeReviewsSectionState
                       minLines: 3,
                       style: const TextStyle(color: Colors.white),
                       decoration: InputDecoration(
-                        hintText: 'What did you think of this anime?',
+                        hintText: 'What did you think of this ${widget.isManga ? 'manga' : 'anime'}?',
                         hintStyle: const TextStyle(
                           color: Colors.white38,
                         ),
@@ -237,7 +243,8 @@ class _AnimeReviewsSectionState
     try {
       if (existing == null) {
         await _service.addReview(
-          animeId: widget.animeId,
+          titleId: widget.animeId,
+          isManga: widget.isManga,
           rating: draft.rating,
           reviewText: draft.text,
         );
@@ -245,6 +252,7 @@ class _AnimeReviewsSectionState
         await _service.updateReview(
           reviewId: existing['id'].toString(),
           userId: widget.currentUserId,
+          isManga: widget.isManga,
           rating: draft.rating,
           reviewText: draft.text,
         );
@@ -307,6 +315,7 @@ class _AnimeReviewsSectionState
       await _service.deleteReview(
         reviewId: review['id'].toString(),
         userId: widget.currentUserId,
+        isManga: widget.isManga,
       );
 
       await _loadReviews();
@@ -338,7 +347,7 @@ class _AnimeReviewsSectionState
       if (username.isNotEmpty) return '@$username';
     }
 
-    return 'Anime Friend';
+    return widget.isManga ? 'Manga Friend' : 'Anime Friend';
   }
 
   String _dateLabel(dynamic value) {
@@ -455,7 +464,7 @@ class _AnimeReviewsSectionState
             )
           else
             const Text(
-              'Sign in to rate and review this anime.',
+              'Sign in to rate and review this ${widget.isManga ? 'manga' : 'anime'}.',
               style: TextStyle(color: Colors.white54),
             ),
 

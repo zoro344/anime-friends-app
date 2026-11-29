@@ -1,15 +1,28 @@
 import '../../../core/services/supabase_service.dart';
 
 class AnimeReviewService {
-  Future<List<Map<String, dynamic>>> getReviews(int animeId) async {
+  String _table(bool isManga) =>
+      isManga ? 'manga_reviews' : 'anime_reviews';
+
+  String _idColumn(bool isManga) =>
+      isManga ? 'manga_id' : 'anime_id';
+
+  Future<List<Map<String, dynamic>>> getReviews(
+    int titleId, {
+    bool isManga = false,
+  }) async {
+    final table = _table(isManga);
+    final idColumn = _idColumn(isManga);
+
     final rows = await SupabaseService.client
-        .from('anime_reviews')
+        .from(table)
         .select(
-          'id, anime_id, user_id, rating, review_text, created_at, '
-          'updated_at, profiles!anime_reviews_user_id_fkey('
+          'id, $idColumn, user_id, rating, review_text, '
+          'created_at, updated_at, '
+          'profiles!${table}_user_id_fkey('
           'username, display_name, avatar_url)',
         )
-        .eq('anime_id', animeId)
+        .eq(idColumn, titleId)
         .order('created_at', ascending: false);
 
     return rows
@@ -18,12 +31,13 @@ class AnimeReviewService {
   }
 
   Future<void> addReview({
-    required int animeId,
+    required int titleId,
     required int rating,
     required String reviewText,
+    bool isManga = false,
   }) async {
-    await SupabaseService.client.from('anime_reviews').insert({
-      'anime_id': animeId,
+    await SupabaseService.client.from(_table(isManga)).insert({
+      _idColumn(isManga): titleId,
       'rating': rating,
       'review_text': reviewText.trim(),
     });
@@ -34,9 +48,10 @@ class AnimeReviewService {
     required String userId,
     required int rating,
     required String reviewText,
+    bool isManga = false,
   }) async {
     await SupabaseService.client
-        .from('anime_reviews')
+        .from(_table(isManga))
         .update({
           'rating': rating,
           'review_text': reviewText.trim(),
@@ -48,9 +63,10 @@ class AnimeReviewService {
   Future<void> deleteReview({
     required String reviewId,
     required String userId,
+    bool isManga = false,
   }) async {
     await SupabaseService.client
-        .from('anime_reviews')
+        .from(_table(isManga))
         .delete()
         .eq('id', reviewId)
         .eq('user_id', userId);

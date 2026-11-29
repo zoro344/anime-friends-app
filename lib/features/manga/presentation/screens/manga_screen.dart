@@ -6,6 +6,7 @@ import '../../../../app/app_colors.dart';
 import '../../../../core/models/manga_item.dart';
 import '../../../../core/services/mal_manga_service.dart';
 import '../../../../core/state/app_state_scope.dart';
+import '../../../anime/presentation/widgets/anime_reviews_section.dart';
 
 const _purple = AppColors.primary;
 const _blue = AppColors.secondary;
@@ -316,6 +317,16 @@ class _MangaScreenState extends State<MangaScreen> {
                       height: 1.5,
                     ),
                   ),
+                  if (int.tryParse(details.id) != null) ...[
+                    const SizedBox(height: 24),
+                    AnimeReviewsSection(
+                      key: ValueKey('manga-reviews-${details.id}'),
+                      animeId: int.parse(details.id),
+                      isManga: true,
+                      isAuthenticated: state.isAuthenticated,
+                      currentUserId: state.userId,
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   SizedBox(
                     width: double.infinity,

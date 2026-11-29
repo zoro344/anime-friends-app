@@ -68,7 +68,9 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('New here? Create an account'));
+    final registrationLink = find.text('New here? Create an account');
+    await tester.ensureVisible(registrationLink);
+    await tester.tap(registrationLink);
     await tester.pumpAndSettle();
 
     expect(find.text('Username'), findsOneWidget);
@@ -147,12 +149,21 @@ void main() {
     await tester.pumpWidget(AnimeFriendsApp(appState: testState));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('New here? Create an account'));
+    final registrationLink = find.text('New here? Create an account');
+    await tester.ensureVisible(registrationLink);
+    await tester.tap(registrationLink);
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).at(0), 'ab');
-    await tester.enterText(find.byType(TextField).at(2), 'user@example.com');
-    await tester.enterText(find.byType(TextField).at(3), 'ExamplePassword123');
+    final usernameField = find.byType(TextField).at(0);
+    final emailField = find.byType(TextField).at(2);
+    final passwordField = find.byType(TextField).at(3);
+
+    await tester.ensureVisible(usernameField);
+    await tester.enterText(usernameField, 'ab');
+    await tester.ensureVisible(emailField);
+    await tester.enterText(emailField, 'user@example.com');
+    await tester.ensureVisible(passwordField);
+    await tester.enterText(passwordField, 'ExamplePassword123');
 
     final createButton = find.widgetWithText(ElevatedButton, 'Create account');
     await tester.ensureVisible(createButton);
@@ -252,8 +263,13 @@ void main() {
     await tester.pumpWidget(AnimeFriendsApp(appState: testState));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).first, 'ab');
-    await tester.tap(find.text('Finish profile'));
+    final usernameField = find.byType(TextField).first;
+    await tester.ensureVisible(usernameField);
+    await tester.enterText(usernameField, 'ab');
+
+    final finishButton = find.text('Finish profile');
+    await tester.ensureVisible(finishButton);
+    await tester.tap(finishButton);
     await tester.pump();
 
     expect(

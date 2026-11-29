@@ -5,6 +5,7 @@ import '../../../../app/app_typography.dart';
 import '../../../../core/widgets/af_card.dart';
 import '../../data/extension_repository_service.dart';
 import '../../domain/models/extension_manifest.dart';
+import 'yuzono_extension_center_screen.dart';
 
 class ExtensionCenterScreen extends StatefulWidget {
   const ExtensionCenterScreen({super.key});
@@ -304,6 +305,56 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
                             label: Text(
                               _adding ? 'Checking repository...' : 'Add repository',
                             ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  AFCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.public_rounded,
+                              color: AppColors.primary,
+                              size: 26,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Yuzono Extension Center',
+                                style: AppTypography.bodyMedium.copyWith(
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Browse the separate Yuzono extension catalogue, '
+                          'search sources and filter by language.',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const YuzonoExtensionCenterScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.open_in_new_rounded),
+                            label: const Text('Open Yuzono'),
                           ),
                         ),
                       ],

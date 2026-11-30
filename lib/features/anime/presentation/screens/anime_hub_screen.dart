@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/app_colors.dart';
 import 'anime_screen.dart';
 import '../../../manga/presentation/screens/manga_screen.dart';
+import 'source_anime_screen.dart';
 
 class AnimeHubScreen extends StatefulWidget {
   const AnimeHubScreen({super.key});
@@ -33,6 +34,7 @@ class _AnimeHubScreenState extends State<AnimeHubScreen> {
                 children: [
                   _sectionButton('Anime', 0),
                   _sectionButton('Manga', 1),
+                  _sectionButton('Sources', 2),
                 ],
               ),
             ),
@@ -43,6 +45,7 @@ class _AnimeHubScreenState extends State<AnimeHubScreen> {
               children: const [
                 AnimeScreen(),
                 MangaScreen(),
+                SourceAnimeScreen(),
               ],
             ),
           ),

@@ -1,0 +1,33 @@
+class MangaChapter {
+  final String id;
+  final String mangaSourceId;
+  final String title;
+  final double chapterNumber;
+
+  const MangaChapter({
+    required this.id,
+    required this.mangaSourceId,
+    required this.title,
+    required this.chapterNumber,
+  });
+}
+
+class MangaPage {
+  final int pageNumber;
+  final String imageUrl;
+  final Map<String, String> headers;
+
+  MangaPage({
+    required this.pageNumber,
+    required this.imageUrl,
+    Map<String, String> headers = const {},
+  }) : headers = Map.unmodifiable(headers) {
+    final uri = Uri.tryParse(imageUrl);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      throw ArgumentError('Manga page URL must use HTTPS.');
+    }
+  }
+}

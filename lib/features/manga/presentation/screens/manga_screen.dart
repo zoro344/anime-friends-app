@@ -6,7 +6,8 @@ import '../../../../app/app_colors.dart';
 import '../../../../core/models/manga_item.dart';
 import '../../../../core/services/mal_manga_service.dart';
 import '../../../../core/state/app_state_scope.dart';
-import '../../../anime/presentation/widgets/anime_reviews_section.dart';
+import 'manga_detail_screen.dart';
+import 'manga_sources_screen.dart';
 
 const _purple = AppColors.primary;
 const _blue = AppColors.secondary;
@@ -208,165 +209,19 @@ class _MangaScreenState extends State<MangaScreen> {
       try {
         details = await _mal.getMangaDetails(malId);
       } catch (_) {
-        // Use the list information if details cannot be loaded.
+        // Keep the information already available from the manga list.
       }
     }
 
     if (!mounted) return;
 
-    final state = AppStateScope.of(context);
-    final alreadySaved = state.mangaLibraryEntries.any(
-      (entry) => '${entry['manga_id']}' == details.id,
-    );
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MangaDetailScreen(
+          manga: details,
+          onAddToLibrary: _addToLibrary,
+        ),
       ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 42,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white24,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _MangaPoster(
-                        manga: details,
-                        width: 112,
-                        height: 154,
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              details.name,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 9),
-                            _InfoChip(
-                              icon: Icons.star_rounded,
-                              label: details.score,
-                              color: _orange,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              [
-                                details.type,
-                                '${details.chapters} chapters',
-                                '${details.volumes} volumes',
-                                details.status,
-                              ].where((value) => value.isNotEmpty).join(' • '),
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                              ),
-                            ),
-                            if (details.year.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                details.year,
-                                style: const TextStyle(
-                                  color: _blue,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  const Text(
-                    'Synopsis',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    details.description,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      height: 1.5,
-                    ),
-                  ),
-                  if (int.tryParse(details.id) != null) ...[
-                    const SizedBox(height: 24),
-                    AnimeReviewsSection(
-                      key: ValueKey('manga-reviews-${details.id}'),
-                      animeId: int.parse(details.id),
-                      isManga: true,
-                      isAuthenticated: state.isAuthenticated,
-                      currentUserId: state.userId,
-                    ),
-                  ],
-                  const SizedBox(height: 22),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _purple,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: alreadySaved
-                          ? null
-                          : () {
-                              Navigator.pop(sheetContext);
-                              _addToLibrary(details);
-                            },
-                      icon: Icon(
-                        alreadySaved
-                            ? Icons.check
-                            : Icons.bookmark_add_outlined,
-                      ),
-                      label: Text(
-                        alreadySaved
-                            ? 'Already in your library'
-                            : 'Add to manga library',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Manga information provided by MyAnimeList.',
-                    style: TextStyle(
-                      color: Colors.white38,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -407,13 +262,30 @@ class _MangaScreenState extends State<MangaScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          const Text(
-            'Manga Universe',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 25,
-              fontWeight: FontWeight.w800,
-            ),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Manga Universe',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Manga sources',
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const MangaSourcesScreen(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.extension_outlined, color: _teal),
+              ),
+            ],
           ),
           const SizedBox(height: 5),
           const Text(

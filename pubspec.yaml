@@ -42,11 +42,15 @@ dependencies:
   flutter_qjs:
     git:
       url: https://github.com/kodjodevf/flutter_qjs.git
-      ref: main
+      ref: f3cef51
   url_launcher: ^6.3.2
   video_player: ^2.10.0
   image_picker: ^1.2.1
   supabase_flutter: ^2.10.0
+  anymex_extension_runtime_bridge:
+    git:
+      url: https://github.com/RyanYuuki/AnymeXExtensionRuntimeBridge.git
+      ref: main
   share_plus: ^12.0.1
   firebase_core: ^4.2.1
   firebase_messaging: ^16.0.4

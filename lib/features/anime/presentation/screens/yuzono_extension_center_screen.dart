@@ -6,7 +6,12 @@ import '../../../../core/widgets/af_card.dart';
 import '../../data/yuzono/yuzono_repository_service.dart';
 
 class YuzonoExtensionCenterScreen extends StatefulWidget {
-  const YuzonoExtensionCenterScreen({super.key});
+  final bool embedded;
+
+  const YuzonoExtensionCenterScreen({
+    super.key,
+    this.embedded = false,
+  });
 
   @override
   State<YuzonoExtensionCenterScreen> createState() =>
@@ -101,18 +106,20 @@ class _YuzonoExtensionCenterScreenState
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
-        title: const Text('Yuzono Extensions'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh catalogue',
-            onPressed: _loading ? null : _loadIndex,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              backgroundColor: AppColors.background,
+              foregroundColor: AppColors.textPrimary,
+              title: const Text('Yuzono Extensions'),
+              actions: [
+                IconButton(
+                  tooltip: 'Refresh catalogue',
+                  onPressed: _loading ? null : _loadIndex,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
+            ),
       body: Column(
         children: [
           Padding(
@@ -137,6 +144,12 @@ class _YuzonoExtensionCenterScreenState
                           ),
                         ),
                       ),
+                      if (widget.embedded)
+                        IconButton(
+                          tooltip: 'Refresh Yuzono catalogue',
+                          onPressed: _loading ? null : _loadIndex,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 8),

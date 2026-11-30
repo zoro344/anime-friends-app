@@ -21,6 +21,8 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
   List<String> _repositoryUrls = [];
   final Map<String, ExtensionRepositoryManifest> _catalogues = {};
 
+  int _selectedSection = 0;
+
   bool _loading = true;
   bool _adding = false;
   String? _error;
@@ -252,14 +254,87 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
         foregroundColor: AppColors.textPrimary,
         title: const Text('Extensions'),
         actions: [
-          IconButton(
-            tooltip: 'Refresh repositories',
-            onPressed: _loading ? null : _loadRepositories,
-            icon: const Icon(Icons.refresh_rounded),
+          if (_selectedSection == 0)
+            IconButton(
+              tooltip: 'Refresh repositories',
+              onPressed: _loading ? null : _loadRepositories,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  _sectionButton('Repositories', 0),
+                  _sectionButton('Yuzono', 1),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: IndexedStack(
+              index: _selectedSection,
+              children: [
+                _buildRepositoriesBody(),
+                const YuzonoExtensionCenterScreen(embedded: true),
+              ],
+            ),
           ),
         ],
       ),
-      body: _loading
+    );
+  }
+
+  Widget _sectionButton(String label, int index) {
+    final selected = _selectedSection == index;
+
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: GestureDetector(
+          onTap: () {
+            if (_selectedSection == index) return;
+            setState(() => _selectedSection = index);
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            decoration: BoxDecoration(
+              color: selected
+                  ? AppColors.primary.withValues(alpha: 0.16)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: selected
+                    ? AppColors.primary
+                    : AppColors.textSecondary,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRepositoriesBody() {
+    return _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _loadRepositories,
@@ -305,56 +380,6 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
                             label: Text(
                               _adding ? 'Checking repository...' : 'Add repository',
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  AFCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.public_rounded,
-                              color: AppColors.primary,
-                              size: 26,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Yuzono Extension Center',
-                                style: AppTypography.bodyMedium.copyWith(
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Browse the separate Yuzono extension catalogue, '
-                          'search sources and filter by language.',
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      const YuzonoExtensionCenterScreen(),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.open_in_new_rounded),
-                            label: const Text('Open Yuzono'),
                           ),
                         ),
                       ],
@@ -436,8 +461,7 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
                   ),
                 ],
               ),
-            ),
-    );
+            );
   }
 
   Widget _buildRepositoryCard(String url) {

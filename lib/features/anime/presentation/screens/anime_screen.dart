@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../app/app_colors.dart';
 import 'package:share_plus/share_plus.dart';
-import '../widgets/anime_reviews_section.dart';
+import 'anime_detail_screen.dart';
 
 import '../../../../core/models/anime_item.dart';
 import '../../../../core/services/anilist_airing_service.dart';
@@ -270,7 +270,6 @@ class _AnimeScreenState extends State<AnimeScreen> {
   }
 
   Future<void> _openDetails(AnimeItem anime) async {
-    final appState = AppStateScope.of(context);
     AnimeItem details = anime;
     final malId = int.tryParse(anime.id);
 
@@ -284,148 +283,10 @@ class _AnimeScreenState extends State<AnimeScreen> {
 
     if (!mounted) return;
 
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AnimeDetailScreen(anime: details),
       ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 42,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white24,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _AnimePoster(anime: details, width: 112, height: 154),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              details.name,
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 9),
-                            _InfoChip(
-                              icon: Icons.star_rounded,
-                              label: details.score,
-                              color: _orange,
-                            ),
-                            const SizedBox(height: 7),
-                            Text(
-                              [
-                                details.type,
-                                if (details.episodes.isNotEmpty)
-                                  '${details.episodes} episodes',
-                                details.status,
-                              ].where((e) => e.isNotEmpty).join(' • '),
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                              ),
-                            ),
-                            if (details.year.isNotEmpty) ...[
-                              const SizedBox(height: 7),
-                              Text(
-                                [
-                                  details.season,
-                                  details.year,
-                                ].where((e) => e.isNotEmpty).join(' '),
-                                style: const TextStyle(
-                                  color: _teal,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  const Text(
-                    'Synopsis',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    details.description,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      height: 1.5,
-                    ),
-                  ),
-                  if (int.tryParse(details.id) != null) ...[
-                    const SizedBox(height: 24),
-                    AnimeReviewsSection(
-                      key: ValueKey('reviews-${details.id}'),
-                      animeId: int.parse(details.id),
-                      isAuthenticated: appState.isAuthenticated,
-                      currentUserId: appState.userId,
-                    ),
-                  ],
-
-                  if (details.broadcastDay.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    _InfoChip(
-                      icon: Icons.calendar_month,
-                      label: [
-                        details.broadcastDay,
-                        details.broadcastTime,
-                      ].where((e) => e.isNotEmpty).join(' • '),
-                      color: _teal,
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _purple,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () => _shareAnime(details),
-                      icon: const Icon(Icons.share_outlined),
-                      label: const Text('Share anime'),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Anime information provided by MyAnimeList.',
-                    style: TextStyle(color: Colors.white38, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 

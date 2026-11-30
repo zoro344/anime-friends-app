@@ -4,8 +4,10 @@ import '../../../../app/app_colors.dart';
 import '../../../../app/app_typography.dart';
 import '../../../../core/widgets/af_card.dart';
 import '../../data/extension_repository_service.dart';
+import '../../data/downloads/extension_download_service.dart';
+import '../../data/mihon/mihon_repository_service.dart';
+import '../../data/yuzono/yuzono_repository_service.dart';
 import '../../domain/models/extension_manifest.dart';
-import 'yuzono_extension_center_screen.dart';
 
 class ExtensionCenterScreen extends StatefulWidget {
   const ExtensionCenterScreen({super.key});
@@ -17,11 +19,25 @@ class ExtensionCenterScreen extends StatefulWidget {
 
 class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
   late final ExtensionRepositoryService _service;
+  late final YuzonoRepositoryService _yuzonoService;
+  late final MihonRepositoryService _mihonService;
+  late final ExtensionDownloadService _downloadService;
+  final Set<String> _downloadingPackages = {};
+  List<YuzonoExtensionEntry> _yuzonoEntries = [];
+  List<MihonExtensionEntry> _mihonEntries = [];
+  bool _mihonLoading = true;
+  String? _mihonError;
+  bool _yuzonoLoading = true;
+  String? _yuzonoError;
+  String _storeSearch = '';
+  String _selectedLanguage = 'All languages';
+  String _selectedCapability = 'All capabilities';
 
   List<String> _repositoryUrls = [];
   final Map<String, ExtensionRepositoryManifest> _catalogues = {};
 
   int _selectedSection = 0;
+  int _selectedMediaSection = 0;
 
   bool _loading = true;
   bool _adding = false;
@@ -31,12 +47,20 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
   void initState() {
     super.initState();
     _service = ExtensionRepositoryService();
+    _yuzonoService = YuzonoRepositoryService();
+    _mihonService = MihonRepositoryService();
+    _downloadService = ExtensionDownloadService();
     _loadRepositories();
+    _loadYuzonoIndex();
+    _loadMihonIndex();
   }
 
   @override
   void dispose() {
     _service.dispose();
+    _yuzonoService.dispose();
+    _mihonService.dispose();
+    _downloadService.dispose();
     super.dispose();
   }
 
@@ -252,12 +276,14 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,
-        title: const Text('Extensions'),
+        title: Text(
+          _selectedSection == 0 ? 'Extension Center' : 'Downloads',
+        ),
         actions: [
           if (_selectedSection == 0)
             IconButton(
               tooltip: 'Refresh repositories',
-              onPressed: _loading ? null : _loadRepositories,
+              onPressed: _loading ? null : _refreshStore,
               icon: const Icon(Icons.refresh_rounded),
             ),
         ],
@@ -275,27 +301,23 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
               ),
               child: Row(
                 children: [
-                  _sectionButton('Repositories', 0),
-                  _sectionButton('Yuzono', 1),
+                  _mainSectionButton('Extension Center', 0),
+                  _mainSectionButton('Downloads', 1),
                 ],
               ),
             ),
           ),
           Expanded(
-            child: IndexedStack(
-              index: _selectedSection,
-              children: [
-                _buildRepositoriesBody(),
-                const YuzonoExtensionCenterScreen(embedded: true),
-              ],
-            ),
+            child: _selectedSection == 0
+                ? _buildRepositoriesBody()
+                : _buildDownloadedBody(),
           ),
         ],
       ),
     );
   }
 
-  Widget _sectionButton(String label, int index) {
+  Widget _mainSectionButton(String label, int index) {
     final selected = _selectedSection == index;
 
     return Expanded(
@@ -333,14 +355,196 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
     );
   }
 
+  Widget _mediaSectionButton(String label, int index) {
+    final selected = _selectedMediaSection == index;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          if (_selectedMediaSection == index) return;
+          setState(() {
+            _selectedMediaSection = index;
+            _selectedCapability = "All capabilities";
+            _selectedLanguage = "All languages";
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primary.withValues(alpha: 0.16)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: selected ? AppColors.primary : AppColors.textSecondary,
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDownloadedBody() {
+    return FutureBuilder<List<DownloadedExtension>>(
+      future: _downloadService.getDownloads(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Text("Could not load downloads."));
+        }
+        final items = snapshot.data ?? [];
+        if (items.isEmpty) {
+          return Center(
+            child: Text(
+              "No extensions downloaded yet.",
+              style: AppTypography.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: items.map((item) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AFCard(
+              child: Row(children: [
+                const Icon(Icons.extension_rounded,
+                    color: AppColors.primary),
+                const SizedBox(width: 10),
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.name,
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: AppColors.textPrimary)),
+                    Text("v" + item.version + " • " + item.language + " • APK",
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.textSecondary)),
+                  ],
+                )),
+                IconButton(
+                  tooltip: "Delete download",
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  onPressed: () async {
+                    await _downloadService.delete(item);
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ]),
+            ),
+          )).toList(),
+        );
+      },
+    );
+  }
+
   Widget _buildRepositoriesBody() {
-    return _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _loadRepositories,
+    final languages = <String>{
+      'All languages',
+      ..._yuzonoEntries.map((entry) => entry.language),
+      ..._yuzonoEntries.expand(
+        (entry) => entry.sources.map((source) => source.language),
+      ),
+    }.where((language) => language.trim().isNotEmpty).toList()
+      ..sort((a, b) {
+        if (a == 'All languages') return -1;
+        if (b == 'All languages') return 1;
+        return a.compareTo(b);
+      });
+
+    return RefreshIndicator(
+              onRefresh: _refreshStore,
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        _mediaSectionButton("Anime", 0),
+                        _mediaSectionButton("Manga", 1),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    onChanged: (value) => setState(() => _storeSearch = value),
+                    decoration: const InputDecoration(
+                      hintText: 'Search extensions and sources',
+                      prefixIcon: Icon(Icons.search_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: languages.contains(_selectedLanguage)
+                        ? _selectedLanguage
+                        : 'All languages',
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Filter Yuzono by language',
+                    ),
+                    items: languages.map((language) {
+                      return DropdownMenuItem<String>(
+                        value: language,
+                        child: Text(language),
+                      );
+                    }).toList(),
+                    onChanged: (language) {
+                      if (language != null) {
+                        setState(() => _selectedLanguage = language);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: _selectedCapability,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Filter custom extensions by capability',
+                    ),
+                    items: [
+                      "All capabilities",
+                      ...(_selectedMediaSection == 0
+                          ? [
+                              "Anime search",
+                              "Anime details",
+                              "Episode list",
+                              "Stream resolver",
+                              "Subtitle metadata",
+                            ]
+                          : [
+                              "Manga search",
+                              "Manga details",
+                              "Chapter list",
+                              "Page resolver",
+                            ]),
+                    ].map((value) => DropdownMenuItem<String>(
+                      value: value,
+                      child: Text(value),
+                    )).toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _selectedCapability = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  if (_loading) const LinearProgressIndicator(),
+                  const SizedBox(height: 12),
                   AFCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -432,7 +636,9 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
                       ),
                     )
                   else
-                    ..._repositoryUrls.map(_buildRepositoryCard),
+                    ..._repositoryUrls.where((url) => _matchesRepositorySearch(url) && _repositoryHasSelectedMedia(url)).map(_buildRepositoryCard),
+                  const SizedBox(height: 18),
+                  if (_selectedMediaSection == 0) _buildYuzonoSection() else _buildMihonSection(),
                   const SizedBox(height: 18),
                   AFCard(
                     child: Column(
@@ -464,8 +670,389 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
             );
   }
 
+
+
+  bool _repositoryHasSelectedMedia(String url) {
+    final extensions = _catalogues[url]?.extensions ?? [];
+    return extensions.any(_matchesCapability);
+  }
+
+  bool _matchesCapability(ExtensionManifest extension) {
+    const animeCapabilities = {
+      "anime_search",
+      "anime_details",
+      "episode_list",
+      "stream_resolve",
+      "subtitle_metadata",
+    };
+    const mangaCapabilities = {
+      "manga_search",
+      "manga_details",
+      "chapter_list",
+      "page_resolve",
+    };
+    const capabilityIds = {
+      "Anime search": "anime_search",
+      "Anime details": "anime_details",
+      "Episode list": "episode_list",
+      "Stream resolver": "stream_resolve",
+      "Subtitle metadata": "subtitle_metadata",
+      "Manga search": "manga_search",
+      "Manga details": "manga_details",
+      "Chapter list": "chapter_list",
+      "Page resolver": "page_resolve",
+    };
+    final allowed = _selectedMediaSection == 0
+        ? animeCapabilities
+        : mangaCapabilities;
+    if (!extension.capabilities.any(allowed.contains)) return false;
+    if (_selectedCapability == "All capabilities") return true;
+    return extension.capabilities.contains(
+      capabilityIds[_selectedCapability],
+    );
+  }
+
+  bool _matchesRepositorySearch(String url) {
+    final query = _storeSearch.trim().toLowerCase();
+    if (query.isEmpty) return true;
+
+    if (url.toLowerCase().contains(query)) return true;
+
+    final manifest = _catalogues[url];
+    if (manifest == null) return false;
+
+    return manifest.name.toLowerCase().contains(query) ||
+        manifest.extensions.any(
+          (extension) => extension.name.toLowerCase().contains(query),
+        );
+  }
+
+  bool _matchesYuzonoSearch(YuzonoExtensionEntry entry) {
+    if (_selectedLanguage != 'All languages') {
+      final selected = _selectedLanguage.toLowerCase();
+      final matchesLanguage =
+          entry.language.toLowerCase() == selected ||
+          entry.sources.any(
+            (source) => source.language.toLowerCase() == selected,
+          );
+      if (!matchesLanguage) return false;
+    }
+
+    final query = _storeSearch.trim().toLowerCase();
+    if (query.isEmpty) return true;
+
+    return entry.name.toLowerCase().contains(query) ||
+        entry.packageName.toLowerCase().contains(query) ||
+        entry.language.toLowerCase().contains(query) ||
+        entry.sources.any(
+          (source) =>
+              source.name.toLowerCase().contains(query) ||
+              source.language.toLowerCase().contains(query),
+        );
+  }
+
+  Future<void> _loadYuzonoIndex() async {
+    if (mounted) {
+      setState(() {
+        _yuzonoLoading = true;
+        _yuzonoError = null;
+      });
+    }
+
+    try {
+      final entries = await _yuzonoService.fetchIndex();
+      if (!mounted) return;
+      setState(() {
+        _yuzonoEntries = entries.where((entry) => !entry.isNsfw).toList();
+        _yuzonoLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _yuzonoError = error.toString();
+        _yuzonoLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMihonIndex() async {
+    if (mounted) {
+      setState(() {
+        _mihonLoading = true;
+        _mihonError = null;
+      });
+    }
+    try {
+      final entries = await _mihonService.loadAll();
+      if (!mounted) return;
+      setState(() {
+        _mihonEntries = entries;
+        _mihonLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _mihonError = error.toString();
+        _mihonLoading = false;
+      });
+    }
+  }
+
+  Future<void> _downloadMihonEntry(MihonExtensionEntry entry) async {
+    if (_downloadingPackages.contains(entry.packageName)) return;
+    setState(() => _downloadingPackages.add(entry.packageName));
+    try {
+      await _downloadService.downloadPackage(
+        packageName: entry.packageName,
+        name: entry.name,
+        version: entry.version,
+        language: 'Multiple',
+        apkUrl: entry.apkUrl,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${entry.name} downloaded successfully.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Download failed: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingPackages.remove(entry.packageName));
+      }
+    }
+  }
+
+  Widget _buildMihonSection() {
+    final query = _storeSearch.trim().toLowerCase();
+    final entries = _mihonEntries.where((entry) {
+      if (query.isEmpty) return true;
+      return entry.name.toLowerCase().contains(query) ||
+          entry.packageName.toLowerCase().contains(query) ||
+          entry.sources.any((source) => source.toLowerCase().contains(query));
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        Text(
+          'MIHON MANGA EXTENSIONS',
+          style: AppTypography.label.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (_mihonLoading)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: CircularProgressIndicator(),
+            ),
+          )
+        else if (_mihonError != null && _mihonEntries.isEmpty)
+          AFCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Could not load Mihon catalogues: $_mihonError',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _loadMihonIndex,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
+          )
+        else if (entries.isEmpty)
+          AFCard(
+            child: Text(
+              _mihonEntries.isEmpty
+                  ? 'No Mihon extensions are currently available.'
+                  : 'No Mihon extensions match this search.',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          )
+        else
+          ...entries.map((entry) {
+            final downloading =
+                _downloadingPackages.contains(entry.packageName);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AFCard(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.name,
+                        style: AppTypography.bodyMedium.copyWith(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton(
+                      onPressed: downloading
+                          ? null
+                          : () => _downloadMihonEntry(entry),
+                      child: downloading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text('Download'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Future<void> _refreshStore() async {
+    await Future.wait([
+      _loadRepositories(),
+      _loadYuzonoIndex(),
+      _loadMihonIndex(),
+    ]);
+  }
+
+  Widget _buildYuzonoSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        Text(
+          'YUZONO CATALOGUE',
+          style: AppTypography.label.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (_yuzonoLoading)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: CircularProgressIndicator(),
+            ),
+          )
+        else if (_yuzonoError != null)
+          AFCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Could not load Yuzono catalogue',
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _yuzonoError!,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _loadYuzonoIndex,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
+          )
+        else if (_yuzonoEntries.isEmpty)
+          AFCard(
+            child: Text(
+              'No Yuzono entries are currently available.',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          )
+        else if (_yuzonoEntries.where(_matchesYuzonoSearch).isEmpty)
+          AFCard(
+            child: Text(
+              'No Yuzono entries match this search.',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          )
+        else
+          ..._yuzonoEntries.where(_matchesYuzonoSearch).map(_buildYuzonoEntryCard),
+      ],
+    );
+  }
+
+  Future<void> _downloadYuzonoEntry(YuzonoExtensionEntry entry) async {
+    if (_downloadingPackages.contains(entry.packageName)) return;
+    setState(() => _downloadingPackages.add(entry.packageName));
+    try {
+      await _downloadService.download(entry);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(entry.name + " downloaded successfully.")),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Download failed: " + error.toString())),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingPackages.remove(entry.packageName));
+      }
+    }
+  }
+
+  Widget _buildYuzonoEntryCard(YuzonoExtensionEntry entry) {
+    final downloading = _downloadingPackages.contains(entry.packageName);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AFCard(
+        child: Row(children: [
+          Expanded(
+            child: Text(entry.name,
+              style: AppTypography.bodyMedium.copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600)),
+          ),
+          const SizedBox(width: 10),
+          FilledButton(
+            onPressed: downloading ? null : () => _downloadYuzonoEntry(entry),
+            child: downloading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text("Download"),
+          ),
+        ]),
+      ),
+    );
+  }
+
   Widget _buildRepositoryCard(String url) {
     final manifest = _catalogues[url];
+    final matchingExtensions =
+        manifest?.extensions.where(_matchesCapability).toList() ?? [];
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -524,15 +1111,23 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                '${manifest.extensions.length} extensions discovered',
+                '${matchingExtensions.length} extensions match the filter',
                 style: AppTypography.bodySmall.copyWith(
                   color: AppColors.primary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               const Divider(height: 20),
-              ...manifest.extensions.map(
-                (extension) => Padding(
+              if (matchingExtensions.isEmpty)
+                Text(
+                  'No extensions match the selected capability.',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                )
+              else
+                ...matchingExtensions.map(
+                  (extension) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,

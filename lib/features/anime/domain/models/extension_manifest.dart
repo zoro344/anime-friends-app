@@ -31,6 +31,10 @@ class ExtensionManifest {
     'episode_list',
     'stream_resolve',
     'subtitle_metadata',
+    'manga_search',
+    'manga_details',
+    'chapter_list',
+    'page_resolve',
   };
 
   static const Set<String> supportedPermissions = {

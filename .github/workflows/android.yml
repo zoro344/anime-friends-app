@@ -135,7 +135,7 @@ jobs:
               raise SystemExit("ERROR: Expected exactly one install_plugin android block.")
 
           content = pattern.sub(
-              'android {\n    namespace "com.example.installplugin"',
+              'android {\n    namespace "com.example.installplugin"\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n    }',
               content,
               count=1,
           )

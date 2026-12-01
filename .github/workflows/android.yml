@@ -53,6 +53,21 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
+      - name: Patch obsolete device_apps repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
+          PLUGIN_GRADLE="$(find "$PUB_CACHE_DIR/hosted/pub.dev" -path '*/device_apps-2.2.0/android/build.gradle' -print -quit)"
+          test -n "$PLUGIN_GRADLE"
+          grep -q 'jcenter()' "$PLUGIN_GRADLE"
+          sed -i 's/jcenter()/mavenCentral()/g' "$PLUGIN_GRADLE"
+          if grep -q 'jcenter()' "$PLUGIN_GRADLE"; then
+            echo "ERROR: jcenter() replacement incomplete."
+            exit 1
+          fi
+          echo "Patched device_apps Gradle repositories: $PLUGIN_GRADLE"
+
       - name: Upload resolved Flutter lockfile
         uses: actions/upload-artifact@v4
         with:

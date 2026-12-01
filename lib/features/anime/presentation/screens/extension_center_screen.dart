@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../data/anymex/anymex_bridge_service.dart';
+
 import '../../../../app/app_colors.dart';
 import '../../../../app/app_typography.dart';
 import '../../../../core/widgets/af_card.dart';
@@ -37,6 +39,8 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
   final Map<String, ExtensionRepositoryManifest> _catalogues = {};
 
   int _selectedSection = 0;
+  bool _anymexLoading = false;
+  String? _anymexError;
   int _selectedMediaSection = 0;
 
   bool _loading = true;
@@ -53,6 +57,7 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
     _loadRepositories();
     _loadYuzonoIndex();
     _loadMihonIndex();
+    _initializeAnymeX();
   }
 
   @override
@@ -277,13 +282,21 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,
         title: Text(
-          _selectedSection == 0 ? 'Extension Center' : 'Downloads',
+          _selectedSection == 0
+              ? 'Extension Center'
+              : _selectedSection == 1
+                  ? '2nd Extension Center'
+                  : 'Downloads',
         ),
         actions: [
-          if (_selectedSection == 0)
+          if (_selectedSection == 0 || _selectedSection == 1)
             IconButton(
-              tooltip: 'Refresh repositories',
-              onPressed: _loading ? null : _refreshStore,
+              tooltip: _selectedSection == 0
+                  ? 'Refresh repositories'
+                  : 'Refresh 2nd Extension Center metadata',
+              onPressed: _selectedSection == 0
+                  ? (_loading ? null : _refreshStore)
+                  : (_anymexLoading ? null : _refreshAnymeXMetadata),
               icon: const Icon(Icons.refresh_rounded),
             ),
         ],
@@ -302,7 +315,8 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
               child: Row(
                 children: [
                   _mainSectionButton('Extension Center', 0),
-                  _mainSectionButton('Downloads', 1),
+                  _mainSectionButton('2nd Extension Center', 1),
+                  _mainSectionButton('Downloads', 2),
                 ],
               ),
             ),
@@ -310,7 +324,9 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
           Expanded(
             child: _selectedSection == 0
                 ? _buildRepositoriesBody()
-                : _buildDownloadedBody(),
+                : _selectedSection == 1
+                    ? _buildAnymeXBody()
+                    : _buildDownloadedBody(),
           ),
         ],
       ),
@@ -387,6 +403,165 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _initializeAnymeX() async {
+    if (_anymexLoading || !mounted) return;
+
+    setState(() {
+      _anymexLoading = true;
+      _anymexError = null;
+    });
+
+    try {
+      await AnymeXBridgeService.initialize();
+
+      await AnymeXBridgeService.refreshSourceMetadata();
+      if (!mounted) return;
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _anymexError = error.toString());
+    } finally {
+      if (mounted) {
+        setState(() => _anymexLoading = false);
+      }
+    }
+  }
+
+  Future<void> _refreshAnymeXMetadata() async {
+    if (_anymexLoading || !mounted) return;
+
+    setState(() {
+      _anymexLoading = true;
+      _anymexError = null;
+    });
+
+    try {
+      if (!AnymeXBridgeService.isInitialized) {
+        await AnymeXBridgeService.initialize();
+      }
+
+      await AnymeXBridgeService.refreshSourceMetadata();
+      if (!mounted) return;
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _anymexError = error.toString());
+    } finally {
+      if (mounted) {
+        setState(() => _anymexLoading = false);
+      }
+    }
+  }
+
+  Widget _buildAnymeXBody() {
+    final initialized = AnymeXBridgeService.isInitialized;
+    final managerCount = AnymeXBridgeService.registeredManagerCount;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          '2nd Extension Center',
+          style: AppTypography.bodyMedium.copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 10),
+        AFCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    initialized
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.info_outline_rounded,
+                    color: initialized
+                        ? AppColors.primary
+                        : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      initialized
+                          ? 'Bridge initialized'
+                          : 'Bridge not initialized',
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Registered managers: $managerCount',
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Metadata only. This section does not install, execute, '
+                'or open extensions.',
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Source catalogue verification',
+                style: AppTypography.bodyMedium.copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (_anymexLoading)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+          ],
+        ),
+        if (_anymexError != null) ...[
+          const SizedBox(height: 10),
+          AFCard(
+            child: Text(
+              'Could not refresh 2nd Extension Center metadata: '
+              '$_anymexError',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        AFCard(
+          child: Text(
+            initialized
+                ? 'AnymeX catalogue metadata may be loaded, but its safety '
+                  'classification cannot be reliably verified. Sources are '
+                  'therefore not displayed here.'
+                : 'The bridge is not initialized. Source metadata is unavailable.',
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+
+      ],
     );
   }
 
@@ -1001,50 +1176,36 @@ class _ExtensionCenterScreenState extends State<ExtensionCenterScreen> {
     );
   }
 
-  Future<void> _downloadYuzonoEntry(YuzonoExtensionEntry entry) async {
-    if (_downloadingPackages.contains(entry.packageName)) return;
-    setState(() => _downloadingPackages.add(entry.packageName));
-    try {
-      await _downloadService.download(entry);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(entry.name + " downloaded successfully.")),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Download failed: " + error.toString())),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _downloadingPackages.remove(entry.packageName));
-      }
-    }
-  }
-
   Widget _buildYuzonoEntryCard(YuzonoExtensionEntry entry) {
-    final downloading = _downloadingPackages.contains(entry.packageName);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AFCard(
-        child: Row(children: [
-          Expanded(
-            child: Text(entry.name,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              entry.name,
               style: AppTypography.bodyMedium.copyWith(
                 color: AppColors.textPrimary,
-                fontWeight: FontWeight.w600)),
-          ),
-          const SizedBox(width: 10),
-          FilledButton(
-            onPressed: downloading ? null : () => _downloadYuzonoEntry(entry),
-            child: downloading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text("Download"),
-          ),
-        ]),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              'v${entry.version} • ${entry.language}',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              '${entry.sources.length} source(s) • Catalogue metadata only',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

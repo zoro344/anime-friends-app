@@ -83,8 +83,10 @@ class MihonRepositoryService {
       final name = _string(fields, 1);
       final packageName = _string(fields, 2);
       final resources = _bytes(fields, 3);
-      final contentWarning = _number(fields, 7) ?? 0;
-      if (contentWarning >= 2) continue;
+      // Require an explicit safe content-warning value.
+      // Missing or unknown warning metadata is excluded.
+      final contentWarning = _number(fields, 7);
+      if (contentWarning != 0) continue;
       final versionCode = _number(fields, 5) ?? 0;
       final version = _string(fields, 6) ?? versionCode.toString();
 

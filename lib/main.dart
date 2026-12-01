@@ -23,6 +23,7 @@ Future<void> main() async {
   await FcmService.instance.initialize();
 
 
+
   try {
     await SupabaseService.initialize();
   } catch (error) {

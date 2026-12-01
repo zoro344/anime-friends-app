@@ -67,7 +67,7 @@ class YuzonoExtensionEntry {
       language: requiredString('lang', max: 12),
       code: code,
       version: requiredString('version', max: 40),
-      isNsfw: json['nsfw'] == 1,
+      isNsfw: json['nsfw'] is! int || json['nsfw'] != 0,
       isTorrent: json['torrent'] == 1,
       sources: List.unmodifiable(sources),
     );
@@ -207,7 +207,7 @@ class YuzonoRepositoryService {
             Map<String, dynamic>.from(item),
           );
 
-          if (packageNames.add(entry.packageName)) {
+          if (!entry.isNsfw && packageNames.add(entry.packageName)) {
             entries.add(entry);
           }
         } on FormatException {

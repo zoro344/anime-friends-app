@@ -96,6 +96,31 @@ jobs:
           PYTHON
 
           echo "Patched device_apps Gradle file: $PLUGIN_GRADLE"
+          python3 - "$PLUGIN_GRADLE" <<'PYTHON'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path(sys.argv[1])
+          content = path.read_text()
+
+          pattern = re.compile(r'(?m)^(\s*compileSdkVersion\s+)30(\s*)$')
+          if len(pattern.findall(content)) != 1:
+              raise SystemExit(
+                  "ERROR: Expected exactly one device_apps compileSdkVersion 30 declaration."
+              )
+
+          content = pattern.sub(r'\g<1>34\g<2>', content, count=1)
+
+          if not re.search(r'(?m)^\s*compileSdkVersion\s+34\s*$', content):
+              raise SystemExit(
+                  "ERROR: device_apps compileSdkVersion update to 34 failed."
+              )
+
+          path.write_text(content)
+          print("Verified device_apps compileSdkVersion: 34")
+          PYTHON
+
           INSTALL_PLUGIN_GRADLE="$(find "$PUB_CACHE_DIR/hosted/pub.dev" -path '*/install_plugin-2.1.0/android/build.gradle' -print -quit)"
           test -n "$INSTALL_PLUGIN_GRADLE"
 

@@ -53,20 +53,49 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
-      - name: Patch obsolete device_apps repositories
+      - name: Patch obsolete device_apps Android configuration
         shell: bash
         run: |
           set -euo pipefail
           PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
           PLUGIN_GRADLE="$(find "$PUB_CACHE_DIR/hosted/pub.dev" -path '*/device_apps-2.2.0/android/build.gradle' -print -quit)"
           test -n "$PLUGIN_GRADLE"
+
           grep -q 'jcenter()' "$PLUGIN_GRADLE"
           sed -i 's/jcenter()/mavenCentral()/g' "$PLUGIN_GRADLE"
-          if grep -q 'jcenter()' "$PLUGIN_GRADLE"; then
-            echo "ERROR: jcenter() replacement incomplete."
-            exit 1
-          fi
-          echo "Patched device_apps Gradle repositories: $PLUGIN_GRADLE"
+
+          python3 - "$PLUGIN_GRADLE" <<'PYTHON'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path(sys.argv[1])
+          content = path.read_text()
+
+          if re.search(r'(?m)^\s*namespace\s+', content):
+              raise SystemExit("ERROR: device_apps already has a namespace; inspect before changing it.")
+
+          pattern = re.compile(r'(?m)^android\s*\{\s*$')
+          if len(pattern.findall(content)) != 1:
+              raise SystemExit("ERROR: Expected exactly one android block.")
+
+          content = pattern.sub(
+              'android {\n    namespace "fr.g123k.deviceapps"',
+              content,
+              count=1,
+          )
+          path.write_text(content)
+
+          if "namespace \"fr.g123k.deviceapps\"" not in content:
+              raise SystemExit("ERROR: Namespace insertion failed.")
+
+          if "jcenter()" in content:
+              raise SystemExit("ERROR: jcenter() replacement incomplete.")
+
+          print("Verified device_apps namespace: fr.g123k.deviceapps")
+          PYTHON
+
+          echo "Patched device_apps Gradle file: $PLUGIN_GRADLE"
 
       - name: Upload resolved Flutter lockfile
         uses: actions/upload-artifact@v4

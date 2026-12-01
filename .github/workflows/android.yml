@@ -122,10 +122,10 @@ jobs:
           if len(compile_sdk_pattern.findall(content)) != 1:
               raise SystemExit("ERROR: Expected exactly one install_plugin compileSdkVersion 28 declaration.")
 
-          content = compile_sdk_pattern.sub(r'\g<1>30\g<2>', content, count=1)
+          content = compile_sdk_pattern.sub(r'\g<1>34\g<2>', content, count=1)
 
-          if not re.search(r'(?m)^\s*compileSdkVersion\s+30\s*$', content):
-              raise SystemExit("ERROR: install_plugin compileSdkVersion update failed.")
+          if not re.search(r'(?m)^\s*compileSdkVersion\s+34\s*$', content):
+              raise SystemExit("ERROR: install_plugin compileSdkVersion update to 34 failed.")
 
           if re.search(r'(?m)^\s*namespace\s+', content):
               raise SystemExit("ERROR: install_plugin already declares a namespace; inspect before changing it.")

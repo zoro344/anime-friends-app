@@ -61,8 +61,10 @@ jobs:
           PLUGIN_GRADLE="$(find "$PUB_CACHE_DIR/hosted/pub.dev" -path '*/device_apps-2.2.0/android/build.gradle' -print -quit)"
           test -n "$PLUGIN_GRADLE"
 
-          grep -q 'jcenter()' "$PLUGIN_GRADLE"
-          sed -i 's/jcenter()/mavenCentral()/g' "$PLUGIN_GRADLE"
+          # Replace jcenter only when the resolved plugin still uses it.
+          if grep -q 'jcenter()' "$PLUGIN_GRADLE"; then
+            sed -i 's/jcenter()/mavenCentral()/g' "$PLUGIN_GRADLE"
+          fi
 
           python3 - "$PLUGIN_GRADLE" <<'PYTHON'
           from pathlib import Path

@@ -5,6 +5,7 @@ import '../../data/manga_source_service.dart';
 import '../../domain/manga_source.dart';
 import '../../domain/manga_source_registry.dart';
 import '../../domain/models/manga_source_models.dart';
+import '../../domain/manga_title_matcher.dart';
 import 'manga_reader_screen.dart';
 
 class MangaSourceReadTab extends StatefulWidget {
@@ -79,6 +80,16 @@ class _MangaSourceReadTabState extends State<MangaSourceReadTab> {
         _error = 'No matching manga was found.';
       }
     });
+
+    // Automatically open chapters only for one exact title match.
+    final exactMatch = findUniqueExactTitleMatch(
+      widget.mangaTitle,
+      matches,
+    );
+
+    if (exactMatch != null) {
+      _selectMatch(exactMatch);
+    }
   }
 
   void _selectMatch(MangaSearchResult match) {

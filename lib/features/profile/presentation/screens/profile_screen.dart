@@ -10,6 +10,7 @@ import '../../../friends/presentation/screens/friends_screen.dart';
 import '../../../library/presentation/screens/library_screen.dart';
 import '../widgets/avatar_picker.dart';
 import 'settings_screen.dart';
+import 'linked_accounts_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -108,9 +109,20 @@ class ProfileScreen extends StatelessWidget {
         ),
         const SizedBox(height: 9),
         _ProfileActionTile(
+          icon: Icons.link_rounded,
+          title: 'Linked Accounts',
+          subtitle: 'View your AniList, MAL and Simkl connections',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const LinkedAccountsScreen(),
+            ),
+          ),
+        ),
+        const SizedBox(height: 9),
+        _ProfileActionTile(
           icon: Icons.settings_outlined,
           title: 'Settings',
-          subtitle: 'Manage app preferences and extensions',
+          subtitle: 'Manage your app preferences',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => const SettingsScreen(),

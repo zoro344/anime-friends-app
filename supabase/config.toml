@@ -1,0 +1,5 @@
+[functions.provider-link-anilist-challenge]
+verify_jwt = true
+
+[functions.provider-link-anilist-verify]
+verify_jwt = true

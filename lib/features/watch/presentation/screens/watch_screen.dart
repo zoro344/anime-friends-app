@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../app/app_colors.dart';
 import '../../../../app/app_typography.dart';
@@ -34,23 +33,6 @@ class WatchScreen extends StatelessWidget {
               SnackBar(content: Text(state.roomError.isEmpty ? 'Room creation failed.' : state.roomError)),
             );
             return false;
-          }
-          final link = Uri.tryParse(result['deepLink']?.toString() ?? '');
-          if (link != null) {
-            try {
-              final opened = await launchUrl(link, mode: LaunchMode.externalApplication);
-              if (!opened && context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Room created. Install AnymeX to open the playback room.')),
-                );
-              }
-            } catch (_) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Room created, but AnymeX could not be opened.')),
-                );
-              }
-            }
           }
           return true;
         },
@@ -97,11 +79,6 @@ class WatchScreen extends StatelessWidget {
       return;
     }
     final room = result['room'];
-    final deepLink = room is Map ? room['anymexDeepLink']?.toString() : null;
-    if (deepLink != null && deepLink.isNotEmpty) {
-      final uri = Uri.tryParse(deepLink);
-      if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Joined Anime Friends room $code.')));
     if (room is Map && context.mounted) {
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WatchRoomChatScreen(
@@ -344,7 +321,7 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton.icon(onPressed: _busy ? null : submit, icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add), label: Text(_busy ? 'Creating…' : 'Create & open AnymeX')),
+        FilledButton.icon(onPressed: _busy ? null : submit, icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add), label: Text(_busy ? 'Creating…' : 'Create room')),
       ],
     );
   }

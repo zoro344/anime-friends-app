@@ -2473,19 +2473,17 @@ class AppState extends ChangeNotifier {
         },
       });
 
-      final deepLink = external['deepLink']?.toString() ?? '';
       final watchiumCode = external['code']?.toString() ?? '';
-      if (deepLink.isEmpty || watchiumCode.isEmpty) {
-        throw const ApiException('Watchium did not return a room code and AnymeX link.');
+      if (watchiumCode.isEmpty) {
+        throw const ApiException('Watchium did not return a room code.');
       }
 
-      // Create the Anime Friends social room and attach the AnymeX room details.
+      // Create the Anime Friends social room and attach the Watchium room code.
       final social = await api.post('/api/watch/rooms', body: {
         'name': roomName.trim(),
         'animeTitle': animeTitle.trim(),
         'episodeNumber': episodeNumber,
         'watchiumCode': watchiumCode,
-        'anymexDeepLink': deepLink,
       });
       final room = social['room'];
       if (room is Map<String, dynamic>) {
@@ -2496,7 +2494,6 @@ class AppState extends ChangeNotifier {
       return {
         'room': room,
         'watchiumCode': watchiumCode,
-        'deepLink': deepLink,
       };
     } on ApiException catch (error) {
       roomError = error.message;

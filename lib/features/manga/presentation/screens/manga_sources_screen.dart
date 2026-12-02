@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../../app/app_colors.dart';
-import '../../data/mangayomi/mangayomi_source_manager.dart';
+import '../../data/manga_source_service.dart';
+import '../../domain/manga_source.dart';
+import '../../domain/manga_source_registry.dart';
+import '../../domain/models/manga_source_models.dart';
+import 'manga_reader_screen.dart';
 
 class MangaSourcesScreen extends StatefulWidget {
   const MangaSourcesScreen({super.key});
@@ -11,180 +15,349 @@ class MangaSourcesScreen extends StatefulWidget {
 }
 
 class _MangaSourcesScreenState extends State<MangaSourcesScreen> {
-  final MangaYomiSourceManager _manager = MangaYomiSourceManager();
-  final List<InstalledMangaYomiSource> _sources = [];
-  bool _loading = true;
-  bool _adding = false;
-  String _error = '';
+  final MangaSourceRegistry _registry =
+      MangaSourceService.instance.registry;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadSources();
-  }
+  final TextEditingController _searchController =
+      TextEditingController();
+
+  List<MangaSearchResult> _results = [];
+  MangaSearchResult? _selected;
+  MangaSource? _selectedSource;
+
+  bool _searching = false;
+  String _error = '';
+  List<String> _sourceErrors = [];
+
+  Future<List<MangaChapter>>? _chaptersFuture;
 
   @override
   void dispose() {
-    _manager.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadSources() async {
-    try {
-      final sources = await _manager.getSources();
-      if (!mounted) return;
+  Future<void> _search() async {
+    final query = _searchController.text.trim();
+
+    if (query.isEmpty) {
       setState(() {
-        _sources
-          ..clear()
-          ..addAll(sources);
-        _loading = false;
-        _error = '';
+        _error = 'Enter a manga title to search.';
+        _results = [];
+        _sourceErrors = [];
+        _selected = null;
+        _selectedSource = null;
+        _chaptersFuture = null;
       });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = error.toString();
-      });
+      return;
     }
-  }
-
-  Future<void> _showAddDialog() async {
-    final name = TextEditingController();
-    final version = TextEditingController(text: 'Unknown');
-    final scriptUrl = TextEditingController();
-    final baseUrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
-    final values = await showDialog<List<String>>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          'Add MangaYomi source',
-          style: TextStyle(color: Colors.white),
-        ),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _field(name, 'Source name'),
-                const SizedBox(height: 10),
-                _field(version, 'Version'),
-                const SizedBox(height: 10),
-                _field(scriptUrl, 'HTTPS JavaScript URL'),
-                const SizedBox(height: 10),
-                _field(baseUrl, 'HTTPS source base URL'),
-                const SizedBox(height: 12),
-                const Text(
-                  'Only add scripts from sources you trust. Extension code runs inside the app.',
-                  style: TextStyle(color: Colors.white60, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(dialogContext, [
-                  name.text.trim(),
-                  version.text.trim(),
-                  scriptUrl.text.trim(),
-                  baseUrl.text.trim(),
-                ]);
-              }
-            },
-            child: const Text('Add source'),
-          ),
-        ],
-      ),
-    );
-
-    name.dispose();
-    version.dispose();
-    scriptUrl.dispose();
-    baseUrl.dispose();
-
-    if (values == null || !mounted) return;
 
     setState(() {
-      _adding = true;
+      _searching = true;
       _error = '';
+      _sourceErrors = [];
+      _results = [];
+      _selected = null;
+      _selectedSource = null;
+      _chaptersFuture = null;
     });
 
-    try {
-      await _manager.addSource(
-        name: values[0],
-        version: values[1],
-        scriptUrl: values[2],
-        baseUrl: values[3],
-      );
-      await _loadSources();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Manga source added.')),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = error.toString());
-    } finally {
-      if (mounted) setState(() => _adding = false);
+    final outcomes = await _registry.searchAll(query);
+
+    if (!mounted) return;
+
+    final results = <MangaSearchResult>[];
+    final errors = <String>[];
+
+    for (final outcome in outcomes) {
+      results.addAll(outcome.results);
+
+      if (outcome.hasError) {
+        errors.add(
+          '${outcome.source.name}: ${outcome.error}',
+        );
+      }
     }
+
+    setState(() {
+      _results = results;
+      _sourceErrors = errors;
+      _searching = false;
+
+      if (outcomes.isEmpty) {
+        _error = 'No manga sources are currently registered.';
+      } else if (results.isEmpty && errors.isNotEmpty) {
+        _error = 'All available manga sources failed to search.';
+      } else if (results.isEmpty) {
+        _error = 'No matching manga was found.';
+      }
+    });
   }
 
-  Widget _field(TextEditingController controller, String label) {
-    return TextFormField(
-      controller: controller,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: Colors.white60),
-        filled: true,
-        fillColor: AppColors.background,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+  void _selectManga(MangaSearchResult manga) {
+    final source = _registry.getSource(manga.sourceId);
+
+    if (source == null) {
+      setState(() {
+        _error = 'The source for this manga is no longer available.';
+      });
+      return;
+    }
+
+    setState(() {
+      _selected = manga;
+      _selectedSource = source;
+      _error = '';
+      _chaptersFuture = source.getChapters(manga.id);
+    });
+  }
+
+  Widget _cover(
+    String? url, {
+    double width = 64,
+    double height = 88,
+  }) {
+    if (url == null || url.isEmpty) {
+      return Container(
+        width: width,
+        height: height,
+        color: AppColors.background,
+        child: const Icon(
+          Icons.menu_book_outlined,
+          color: AppColors.secondary,
+        ),
+      );
+    }
+
+    return Image.network(
+      url,
+      width: width,
+      height: height,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => Container(
+        width: width,
+        height: height,
+        color: AppColors.background,
+        child: const Icon(
+          Icons.menu_book_outlined,
+          color: AppColors.secondary,
+        ),
       ),
-      validator: (value) =>
-          value == null || value.trim().isEmpty ? 'Required' : null,
     );
   }
 
-  Future<void> _removeSource(InstalledMangaYomiSource source) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          'Remove source?',
-          style: TextStyle(color: Colors.white),
-        ),
-        content: Text(
-          'Remove ${source.name} from your installed sources?',
-          style: const TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
 
-    if (confirmed != true) return;
-    await _manager.removeSource(source.id);
-    await _loadSources();
+  Widget _buildSearchResults() {
+    if (_searching) {
+      return const Center(
+        child: CircularProgressIndicator(
+          color: AppColors.secondary,
+        ),
+      );
+    }
+
+    if (_error.isNotEmpty && _results.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            _error,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white60),
+          ),
+        ),
+      );
+    }
+
+    if (_results.isEmpty) {
+      return const Center(
+        child: Text(
+          'Search manga across available sources.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white54),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        if (_sourceErrors.isNotEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            color: AppColors.surface,
+            child: Text(
+              'Some sources could not be searched:\n'
+              '${_sourceErrors.join('\n')}',
+              style: const TextStyle(
+                color: Colors.orangeAccent,
+                fontSize: 11,
+              ),
+            ),
+          ),
+        Expanded(
+          child: ListView.separated(
+            itemCount: _results.length,
+            separatorBuilder: (_, __) =>
+                const Divider(color: Colors.white12, height: 1),
+            itemBuilder: (context, index) {
+              final manga = _results[index];
+              final source = _registry.getSource(manga.sourceId);
+
+              return ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 6,
+                ),
+                leading: _cover(manga.coverUrl),
+                title: Text(
+                  manga.title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  [
+                    source?.name ?? manga.sourceId,
+                    if (manga.status.isNotEmpty) manga.status,
+                    if (manga.description.isNotEmpty)
+                      manga.description.replaceAll(
+                        RegExp(r'\s+'),
+                        ' ',
+                      ),
+                  ].join(' • '),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 12,
+                  ),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  color: Colors.white54,
+                ),
+                onTap: () => _selectManga(manga),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChapters() {
+    final selected = _selected!;
+    final source = _selectedSource!;
+
+    return Column(
+      children: [
+        ListTile(
+          leading: IconButton(
+            tooltip: 'Back to search results',
+            onPressed: () {
+              setState(() {
+                _selected = null;
+                _selectedSource = null;
+                _chaptersFuture = null;
+                _error = '';
+              });
+            },
+            icon: const Icon(
+              Icons.arrow_back,
+              color: Colors.white,
+            ),
+          ),
+          title: Text(
+            selected.title,
+            style: const TextStyle(color: Colors.white),
+          ),
+          subtitle: Text(
+            '${source.name} chapters',
+            style: const TextStyle(color: Colors.white54),
+          ),
+        ),
+        Expanded(
+          child: FutureBuilder<List<MangaChapter>>(
+            future: _chaptersFuture,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.secondary,
+                  ),
+                );
+              }
+
+              if (snapshot.hasError) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      'Could not load chapters from ${source.name}.\n'
+                      '${snapshot.error}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white60),
+                    ),
+                  ),
+                );
+              }
+
+              final chapters = snapshot.data ?? [];
+
+              if (chapters.isEmpty) {
+                return const Center(
+                  child: Text(
+                    'No chapters were returned by this source.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                );
+              }
+
+              return ListView.separated(
+                itemCount: chapters.length,
+                separatorBuilder: (_, __) =>
+                    const Divider(color: Colors.white12, height: 1),
+                itemBuilder: (context, index) {
+                  final chapter = chapters[index];
+
+                  return ListTile(
+                    leading: const Icon(
+                      Icons.menu_book_outlined,
+                      color: AppColors.secondary,
+                    ),
+                    title: Text(
+                      chapter.title,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      'Chapter ${chapter.chapterNumber}',
+                      style: const TextStyle(color: Colors.white54),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: Colors.white54,
+                    ),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => MangaReaderScreen(
+                            source: source,
+                            chapter: chapter,
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -196,67 +369,62 @@ class _MangaSourcesScreenState extends State<MangaSourcesScreen> {
         foregroundColor: Colors.white,
         title: const Text('Manga Sources'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: Column(
         children: [
-          const Text(
-            'MangaYomi-compatible JavaScript sources',
-            style: TextStyle(color: Colors.white70),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Sources are stored on this device. Add only scripts from repositories you trust.',
-            style: TextStyle(color: Colors.white54, fontSize: 12),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _adding ? null : _showAddDialog,
-            icon: const Icon(Icons.add),
-            label: Text(_adding ? 'Adding source…' : 'Add source'),
-          ),
-          if (_error.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(_error, style: const TextStyle(color: Colors.redAccent)),
-          ],
-          const SizedBox(height: 16),
-          if (_loading)
-            const Center(child: CircularProgressIndicator())
-          else if (_sources.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'No manga sources installed yet.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white54),
-              ),
-            )
-          else
-            for (final source in _sources)
-              Card(
-                color: AppColors.surface,
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.menu_book_outlined,
-                    color: AppColors.secondary,
-                  ),
-                  title: Text(
-                    source.name,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _search(),
                     style: const TextStyle(color: Colors.white),
-                  ),
-                  subtitle: Text(
-                    'Version ${source.version}',
-                    style: const TextStyle(color: Colors.white54),
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'Remove source',
-                    onPressed: () => _removeSource(source),
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      color: Colors.redAccent,
+                    decoration: InputDecoration(
+                      hintText: 'Search manga titles',
+                      hintStyle: const TextStyle(color: Colors.white38),
+                      prefixIcon: const Icon(
+                        Icons.search,
+                        color: AppColors.secondary,
+                      ),
+                      filled: true,
+                      fillColor: AppColors.surface,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  tooltip: 'Search all available sources',
+                  onPressed: _searching ? null : _search,
+                  icon: const Icon(Icons.search),
+                ),
+              ],
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Search across registered manga sources',
+                style: TextStyle(
+                  color: Colors.white54,
+                  fontSize: 12,
+                ),
               ),
+            ),
+          ),
+          const Divider(color: Colors.white12, height: 1),
+          Expanded(
+            child: _selected == null
+                ? _buildSearchResults()
+                : _buildChapters(),
+          ),
         ],
       ),
     );

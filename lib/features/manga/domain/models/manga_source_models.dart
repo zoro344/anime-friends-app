@@ -1,3 +1,21 @@
+class MangaSearchResult {
+  final String sourceId;
+  final String id;
+  final String title;
+  final String? coverUrl;
+  final String description;
+  final String status;
+
+  const MangaSearchResult({
+    required this.sourceId,
+    required this.id,
+    required this.title,
+    required this.coverUrl,
+    required this.description,
+    required this.status,
+  });
+}
+
 class MangaChapter {
   final String id;
   final String mangaSourceId;

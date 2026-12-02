@@ -5,6 +5,8 @@ abstract interface class MangaSource {
   String get name;
   String get version;
 
+  Future<List<MangaSearchResult>> searchManga(String query);
+
   Future<List<MangaChapter>> getChapters(String mangaSourceId);
 
   Future<List<MangaPage>> getPages(MangaChapter chapter);

@@ -6,7 +6,6 @@ class WatchRoom {
   final int memberCount;
   final bool isPrivate;
   final String watchiumCode;
-  final String anymexDeepLink;
 
   const WatchRoom({
     required this.id,
@@ -16,7 +15,6 @@ class WatchRoom {
     this.memberCount = 1,
     this.isPrivate = false,
     this.watchiumCode = '',
-    this.anymexDeepLink = '',
   });
 
   factory WatchRoom.fromJson(Map<String, dynamic> json) => WatchRoom(
@@ -27,6 +25,5 @@ class WatchRoom {
         memberCount: (json['memberCount'] as num?)?.toInt() ?? 1,
         isPrivate: json['isPrivate'] == true,
         watchiumCode: '${json['watchiumCode'] ?? ''}',
-        anymexDeepLink: '${json['anymexDeepLink'] ?? ''}',
       );
 }

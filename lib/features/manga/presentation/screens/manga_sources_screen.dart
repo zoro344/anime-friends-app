@@ -6,6 +6,7 @@ import '../../domain/manga_source.dart';
 import '../../domain/manga_source_registry.dart';
 import '../../domain/models/manga_source_models.dart';
 import 'manga_reader_screen.dart';
+import 'manga_chapter_webview_screen.dart';
 
 class MangaSourcesScreen extends StatefulWidget {
   const MangaSourcesScreen({super.key});
@@ -368,6 +369,51 @@ class _MangaSourcesScreenState extends State<MangaSourcesScreen> {
         backgroundColor: AppColors.background,
         foregroundColor: Colors.white,
         title: const Text('Manga Sources'),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Test chapter WebViews',
+            icon: const Icon(Icons.web_outlined),
+            onSelected: (sourceId) {
+              final String title;
+              final String url;
+
+              switch (sourceId) {
+                case 'mangafire':
+                  title = 'MangaFire WebView test';
+                  url =
+                      'https://mangafire.to/title/9yq2x-shadow-slave/chapter/50vpyqw';
+                  break;
+                case 'comix':
+                  title = 'Comix WebView test';
+                  url =
+                      'https://comix.to/title/d70g-sss-class-revival-hunter/1649641-chapter-1';
+                  break;
+                default:
+                  return;
+              }
+
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => MangaChapterWebViewScreen(
+                    title: title,
+                    url: url,
+                    sourceId: sourceId,
+                  ),
+                ),
+              );
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'mangafire',
+                child: Text('Test MangaFire chapter'),
+              ),
+              PopupMenuItem(
+                value: 'comix',
+                child: Text('Test Comix chapter'),
+              ),
+            ],
+          ),
+        ],
       ),
       body: Column(
         children: [

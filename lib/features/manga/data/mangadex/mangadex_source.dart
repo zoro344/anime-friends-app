@@ -6,8 +6,11 @@ import '../../domain/models/manga_source_models.dart';
 typedef MangaDexSearchResult = MangaSearchResult;
 
 class MangaDexSource implements MangaSource {
-  MangaDexSource({Dio? dio})
-      : _dio = dio ??
+  MangaDexSource({
+    Dio? dio,
+    Future<bool> Function()? includeSuggestive,
+  })  : _includeSuggestive = includeSuggestive ?? _safeOnly,
+        _dio = dio ??
             Dio(
               BaseOptions(
                 baseUrl: 'https://api.mangadex.org',
@@ -22,9 +25,21 @@ class MangaDexSource implements MangaSource {
             );
 
   final Dio _dio;
+  final Future<bool> Function() _includeSuggestive;
+
+  static Future<bool> _safeOnly() async => false;
+
+  Future<List<String>> _contentRatings() async {
+    try {
+      return await _includeSuggestive()
+          ? ['safe', 'suggestive']
+          : ['safe'];
+    } catch (_) {
+      return ['safe'];
+    }
+  }
 
   static const int _pageSize = 100;
-  static const int _maxChapterPages = 5;
 
   @override
   String get id => 'mangadex';
@@ -45,6 +60,7 @@ class MangaDexSource implements MangaSource {
     if (term.isEmpty) return [];
 
     try {
+      final contentRatings = await _contentRatings();
       final response = await _dio.get<Map<String, dynamic>>(
         '/manga',
         queryParameters: {
@@ -52,7 +68,7 @@ class MangaDexSource implements MangaSource {
           'limit': limit.clamp(1, 100),
           'offset': offset < 0 ? 0 : offset,
           'includes[]': ['cover_art'],
-          'contentRating[]': ['safe'],
+          'contentRating[]': contentRatings,
           'availableTranslatedLanguage[]': ['en'],
           'order[relevance]': 'desc',
         },
@@ -175,32 +191,61 @@ class MangaDexSource implements MangaSource {
     }
 
     try {
+      final contentRatings = await _contentRatings();
       final chapters = <MangaChapter>[];
+      final seenChapterIds = <String>{};
+      final seenPageSignatures = <String>{};
 
-      for (var page = 0; page < _maxChapterPages; page++) {
-        final offset = page * _pageSize;
+      var offset = 0;
+      int? total;
 
+      while (total == null || offset < total) {
         final response = await _dio.get<Map<String, dynamic>>(
           '/manga/$mangaId/feed',
           queryParameters: {
             'limit': _pageSize,
             'offset': offset,
             'translatedLanguage[]': ['en'],
-            'contentRating[]': ['safe'],
+            'contentRating[]': contentRatings,
             'order[chapter]': 'asc',
             'includes[]': ['scanlation_group'],
           },
         );
 
-        final entries = response.data?['data'];
+        final responseBody = response.data;
+        final rawTotal = responseBody?['total'];
+
+        if (rawTotal is num && rawTotal >= 0) {
+          total = rawTotal.toInt();
+        }
+
+        final entries = responseBody?['data'];
         if (entries is! List || entries.isEmpty) break;
+
+        final pageIds = entries
+            .whereType<Map<String, dynamic>>()
+            .map((entry) => entry['id'])
+            .whereType<String>()
+            .toList(growable: false);
+
+        final signature = pageIds.join('|');
+        if (signature.isNotEmpty &&
+            !seenPageSignatures.add(signature)) {
+          break;
+        }
 
         for (final entry in entries) {
           if (entry is! Map<String, dynamic>) continue;
 
           final chapter = _parseChapter(entry, mangaId);
-          if (chapter != null) chapters.add(chapter);
+          if (chapter == null) continue;
+
+          if (seenChapterIds.add(chapter.id)) {
+            chapters.add(chapter);
+          }
         }
+
+        offset += entries.length;
 
         if (entries.length < _pageSize) break;
       }

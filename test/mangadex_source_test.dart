@@ -73,6 +73,59 @@ void main() {
       );
     });
 
+    test('search includes suggestive only when enabled', () async {
+      final requests = <RequestOptions>[];
+      final source = MangaDexSource(
+        includeSuggestive: () async => true,
+        dio: createFakeDio(requests, (_) => {'data': []}),
+      );
+
+      await source.searchManga('test manga');
+
+      expect(
+        requests.single.queryParameters['contentRating[]'],
+        ['safe', 'suggestive'],
+      );
+      expect(
+        requests.single.queryParameters['availableTranslatedLanguage[]'],
+        ['en'],
+      );
+    });
+
+    test('chapter requests include suggestive only when enabled', () async {
+      final requests = <RequestOptions>[];
+      final source = MangaDexSource(
+        includeSuggestive: () async => true,
+        dio: createFakeDio(requests, (_) => {'data': []}),
+      );
+
+      await source.getChapters('manga-1');
+
+      expect(
+        requests.single.queryParameters['contentRating[]'],
+        ['safe', 'suggestive'],
+      );
+      expect(
+        requests.single.queryParameters['translatedLanguage[]'],
+        ['en'],
+      );
+    });
+
+    test('preference read failure falls back to safe only', () async {
+      final requests = <RequestOptions>[];
+      final source = MangaDexSource(
+        includeSuggestive: () async => throw Exception('storage unavailable'),
+        dio: createFakeDio(requests, (_) => {'data': []}),
+      );
+
+      await source.searchManga('test manga');
+
+      expect(
+        requests.single.queryParameters['contentRating[]'],
+        ['safe'],
+      );
+    });
+
     test('chapter search parses chapter numbers and titles', () async {
       final requests = <RequestOptions>[];
       final source = MangaDexSource(
@@ -105,6 +158,110 @@ void main() {
       expect(
         requests.single.queryParameters['translatedLanguage[]'],
         ['en'],
+      );
+    });
+
+
+    test('chapter pagination continues beyond 500 chapters', () async {
+      final requests = <RequestOptions>[];
+
+      final source = MangaDexSource(
+        dio: createFakeDio(requests, (request) {
+          final offset = request.queryParameters['offset'] as int;
+          final remaining = 501 - offset;
+          final count = remaining.clamp(0, 100).toInt();
+
+          return {
+            'total': 501,
+            'data': List.generate(count, (index) {
+              final number = offset + index + 1;
+              return {
+                'id': 'chapter-$number',
+                'attributes': {'chapter': '$number'},
+              };
+            }),
+          };
+        }),
+      );
+
+      final chapters = await source.getChapters('manga-1');
+
+      expect(chapters, hasLength(501));
+      expect(chapters.first.chapterNumber, 1);
+      expect(chapters.last.chapterNumber, 501);
+      expect(
+        requests.map((request) => request.queryParameters['offset']),
+        [0, 100, 200, 300, 400, 500],
+      );
+    });
+
+    test('chapter pagination removes duplicate chapter IDs', () async {
+      final requests = <RequestOptions>[];
+
+      final source = MangaDexSource(
+        dio: createFakeDio(requests, (request) {
+          final offset = request.queryParameters['offset'] as int;
+
+          if (offset == 0) {
+            return {
+              'total': 101,
+              'data': List.generate(100, (index) {
+                final number = index + 1;
+                return {
+                  'id': 'chapter-$number',
+                  'attributes': {'chapter': '$number'},
+                };
+              }),
+            };
+          }
+
+          return {
+            'total': 101,
+            'data': [
+              {
+                'id': 'chapter-100',
+                'attributes': {'chapter': '100'},
+              },
+              {
+                'id': 'chapter-101',
+                'attributes': {'chapter': '101'},
+              },
+            ],
+          };
+        }),
+      );
+
+      final chapters = await source.getChapters('manga-1');
+
+      expect(chapters, hasLength(101));
+      expect(chapters.map((chapter) => chapter.id).toSet(), hasLength(101));
+    });
+
+    test('chapter pagination stops when the API repeats a page', () async {
+      final requests = <RequestOptions>[];
+
+      final source = MangaDexSource(
+        dio: createFakeDio(requests, (_) {
+          return {
+            'total': 500,
+            'data': List.generate(100, (index) {
+              final number = index + 1;
+              return {
+                'id': 'chapter-$number',
+                'attributes': {'chapter': '$number'},
+              };
+            }),
+          };
+        }),
+      );
+
+      final chapters = await source.getChapters('manga-1');
+
+      expect(chapters, hasLength(100));
+      expect(requests, hasLength(2));
+      expect(
+        requests.map((request) => request.queryParameters['offset']),
+        [0, 100],
       );
     });
 

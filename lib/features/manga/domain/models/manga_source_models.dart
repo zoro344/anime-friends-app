@@ -22,11 +22,16 @@ class MangaChapter {
   final String title;
   final double chapterNumber;
 
+  /// The source's actual chapter webpage URL, when available.
+  /// MangaDex can continue using its native reader without this field.
+  final String? readerUrl;
+
   const MangaChapter({
     required this.id,
     required this.mangaSourceId,
     required this.title,
     required this.chapterNumber,
+    this.readerUrl,
   });
 }
 

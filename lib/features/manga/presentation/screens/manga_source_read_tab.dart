@@ -52,12 +52,23 @@ class _MangaSourceReadTabState extends State<MangaSourceReadTab> {
       _chaptersFuture = null;
     });
 
+    String? extensionInitError;
+    try {
+      await MangaSourceService.instance.initialize();
+    } catch (error) {
+      extensionInitError = 'Extension initialization: $error';
+    }
+
+    if (!mounted) return;
+
     final outcomes = await _registry.searchAll(widget.mangaTitle);
 
     if (!mounted) return;
 
     final matches = <MangaSearchResult>[];
-    final errors = <String>[];
+    final errors = <String>[
+      if (extensionInitError != null) extensionInitError,
+    ];
 
     for (final outcome in outcomes) {
       matches.addAll(outcome.results);
